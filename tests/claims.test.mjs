@@ -44,6 +44,8 @@ test('parseClaim needs a name and an email, and flattens and caps the text', () 
   assert.deepEqual(parseClaim({ name: 'Sam', email: 'sam@example' }), { error: 'email' });
   assert.deepEqual(parseClaim({ name: '  Sam\n\tLee ', email: ' sam@example.com ' }), { claim: { name: 'Sam Lee', email: 'sam@example.com' } });
   assert.equal(parseClaim({ name: 'x'.repeat(100), email: 'a@b.co' }).claim.name.length, 40);
+  assert.equal(parseClaim({ name: '<svg onload=alert(1)>', email: 'a@b.co' }).claim.name, 'svg onload=alert(1)');
+  assert.deepEqual(parseClaim({ name: '<>&', email: 'a@b.co' }), { error: 'name' });
   assert.deepEqual(parseClaim({ name: 'A', email: 'y'.repeat(200) + '@b.co' }), { error: 'email' });
 });
 

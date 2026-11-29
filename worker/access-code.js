@@ -27,8 +27,21 @@
 
    Records are read through a short per-isolate cache so the gate costs no
    KV read per request; a change shows within CACHE_MS.
+
+   Guessing: a code is two words of thirty and a two-digit number, about
+   78,000 codes, so what keeps a script from trying them all is
+   CODE_GUESSES_PER_IP
+   different wrong codes from one IP in an hour lock that IP out of every
+   check, a right code included (worker/guess-limit.js, KV codefail:<ip>),
+   both here and on /access/check. A device with an old code repeats the
+   same wrong one, which counts once. No code sent is not a guess.
    ============================================================ */
 import { safeEqual } from './commissioner-token.js';
+import { guessLimiter } from './guess-limit.js';
+
+export const CODE_GUESSES_PER_IP = 20;
+export const CODE_GUESS_WINDOW_SECONDS = 60 * 60;
+const guesses = guessLimiter({ prefix: 'codefail', max: CODE_GUESSES_PER_IP, windowSeconds: CODE_GUESS_WINDOW_SECONDS });
 
 const CACHE_MS = 30 * 1000;
 const cache = new Map();   // group -> { at, record }
@@ -106,8 +119,18 @@ export async function changeAccess(env, group, action){
 
 // The gate for group-owned routes. Null lets the request through; a
 // Response turns it away. Soft mode logs what it would have refused.
-export async function gateRequest(env, group, url, headers){
-  const decision = accessDecision(await loadAccess(env, group), url.searchParams.get('gc'));
+// accessDecision behind the guess limit. A group with no code, or a
+// request that sends none, isn't a guess and skips it.
+export async function guardedAccessDecision(env, record, supplied, ip){
+  const code = normalizeCode(supplied);
+  if(!record || !code) return accessDecision(record, supplied);
+  const required = !!record.enforce;
+  const { ok, limited } = await guesses.attempt(env, ip, code, value => accessDecision(record, value).ok);
+  return { required, ok, allowed: ok || !required, limited };
+}
+
+export async function gateRequest(env, group, url, headers, ip = 'unknown'){
+  const decision = await guardedAccessDecision(env, await loadAccess(env, group), url.searchParams.get('gc'), ip);
   if(decision.allowed){
     if(!decision.ok) console.warn(`[access] ${group} ${url.pathname}: no valid code (soft mode)`);
     return null;
@@ -115,8 +138,9 @@ export async function gateRequest(env, group, url, headers){
   return new Response('Access code required', { status: 401, headers });
 }
 
-export async function handleAccessCheck(request, url, env, group, headers, { json }){
+export async function handleAccessCheck(request, url, env, group, headers, { json, ip = 'unknown' }){
   if(request.method !== 'GET') return new Response('Method not allowed', { status: 405, headers });
-  const { required, ok } = accessDecision(await loadAccess(env, group), url.searchParams.get('gc'));
-  return json({ required, ok }, 200, { ...headers, 'Cache-Control': 'no-store' });
+  const { required, ok, limited } = await guardedAccessDecision(env, await loadAccess(env, group), url.searchParams.get('gc'), ip);
+  // `limited` lets the gate say to wait; an older client just sees ok: false.
+  return json({ required, ok, ...(limited ? { limited: true } : {}) }, 200, { ...headers, 'Cache-Control': 'no-store' });
 }

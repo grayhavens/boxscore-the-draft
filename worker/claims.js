@@ -18,7 +18,7 @@
    KV: claims@<group> -> [{ id, name, email, at }], newest first
        claimrate:<ip>  -> count, expiring after an hour
    ============================================================ */
-import { GROUPS, GROUP_DOMAIN, applyRoster } from '../js/groups.js';
+import { GROUPS, GROUP_DOMAIN, applyRoster, safeName, DRAFTER_NAME_MAX } from '../js/groups.js';
 import { effectiveDrafters, loadAssigned, saveAssigned, activeRoster } from './roster.js';
 import { WELCOME_FROM } from './welcome-email.js';
 
@@ -26,7 +26,7 @@ const RESEND_SEND = 'https://api.resend.com/emails';
 
 export const MAX_PENDING_CLAIMS = 25;
 export const CLAIMS_PER_IP_PER_HOUR = 3;
-export const CLAIM_LIMITS = { name: 40, email: 80 };
+export const CLAIM_LIMITS = { name: DRAFTER_NAME_MAX, email: 80 };
 // Deliberately loose: something@something.tld. The point is a way to
 // reach the person, not RFC 5322.
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -43,7 +43,7 @@ export function parseClaim(body){
   const clean = (v, max) => typeof v === 'string'
     ? v.replace(/[\s\u0000-\u001F\u007F]+/g, ' ').trim().slice(0, max)
     : '';
-  const name = clean(body.name, CLAIM_LIMITS.name);
+  const name = safeName(body.name);
   if(!name) return { error: 'name' };
   const email = clean(body.email, CLAIM_LIMITS.email).replace(/ /g, '');
   if(!EMAIL.test(email)) return { error: 'email' };
@@ -147,11 +147,10 @@ export async function sendClaimAlert(env, group, entry, counts){
   }
 }
 
-// The admin's edited name: one line, trimmed, capped like a claim's.
+// The admin's edited name: cleaned exactly like a claim's (safeName in
+// js/groups.js), so no name that reaches the roster can carry HTML.
 export function cleanName(name){
-  return typeof name === 'string'
-    ? name.replace(/[\s\u0000-\u001F\u007F]+/g, ' ').trim().slice(0, CLAIM_LIMITS.name)
-    : '';
+  return safeName(name);
 }
 
 // Another drafter already has that name (any case), which would make the

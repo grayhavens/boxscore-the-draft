@@ -387,7 +387,10 @@ export async function verifyAdminPassword(password){
     unlocked = true;
     loadDraftStatus();
   } else {
-    errorMsg = status === 401 ? 'Incorrect password' : 'Could not reach the server — try again';
+    // 429: this network has guessed wrong too often (worker/auth-guard.js).
+    errorMsg = status === 401 ? 'Incorrect password'
+      : status === 429 ? 'Too many tries. Wait 15 minutes, then try again.'
+      : 'Could not reach the server — try again';
   }
   renderAdminPage();
 }

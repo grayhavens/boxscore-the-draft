@@ -67,7 +67,7 @@ import { LEGACY_GROUP_ID, isKnownGroup, drafterIdsFor, adminSecretName } from '.
 import { effectiveDrafters } from './roster.js';
 import { pushToDrafters } from './web-push.js';
 import { parseGame, gameText } from './chat-game.js';
-import { checkCommissionerSecret } from './commissioner-token.js';
+import { guardedCommissionerCheck, clientIp } from './auth-guard.js';
 import { EVERYONE, parseMentions, splitRecipients } from '../js/chat-mentions.js';
 
 // Each group (js/groups.js) has its own room (the worker picks it by
@@ -182,7 +182,7 @@ export class ChatRoom extends DurableObject {
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server);
     const group = new URL(request.url).searchParams.get('group') || LEGACY_GROUP_ID;
-    server.serializeAttachment({ sent: [], group });
+    server.serializeAttachment({ sent: [], group, ip: clientIp(request) });
     server.send(JSON.stringify({ type: 'history', messages: this.messagesAfter(after), reactions: this.reactionSnapshot(), deleted: this.deletedIds() }));
 
     return new Response(null, { status: 101, webSocket: client });
@@ -357,7 +357,7 @@ export class ChatRoom extends DurableObject {
     const group = socketGroup(ws);
     let ok = false;
     if((attachment.authFailures || 0) < MAX_AUTH_FAILURES){
-      ok = await checkCommissionerSecret(msg.auth, this.env[adminSecretName(group)], group);
+      ok = (await guardedCommissionerCheck(this.env, attachment.ip, msg.auth, this.env[adminSecretName(group)], group)).ok;
       if(!ok) ws.serializeAttachment({ ...(ws.deserializeAttachment() || attachment), authFailures: (attachment.authFailures || 0) + 1 });
     }
     return ok ? mentions : mentions.filter(id => id !== EVERYONE);
