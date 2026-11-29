@@ -1,7 +1,7 @@
 // Run with: node --test tests/*.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GROUPS, applyRoster, applySize, minDrafters } from '../js/groups.js';
+import { GROUPS, applyRoster, applySize, minDrafters, safeName } from '../js/groups.js';
 import { claimsKey, confirmClaim, cleanName, handleClaim, addPerson, editSpot } from '../worker/claims.js';
 import { rosterKey, loadAssigned, releaseSpot, effectiveDrafters, handleRoster, saveSize, loadSize } from '../worker/roster.js';
 
@@ -165,4 +165,22 @@ test('a saved size trims the roster the worker uses, claims included', async () 
   assert.equal((await res.json()).size, all - 1);
   const none = await handleRoster(new Request('https://w/roster?group=thedraft'), fakeEnv(), 'thedraft', {}, { json });
   assert.equal((await none.json()).size, null);
+});
+
+test('safeName drops what could break out of HTML or an onclick string', () => {
+  assert.equal(safeName('<img src=x onerror=alert(1)>'), 'img src=x onerror=alert(1)');
+  assert.equal(safeName("O'Brien"), 'O\u2019Brien');
+  assert.equal(safeName('Sam "the Man"'), 'Sam \u201Dthe Man\u201D');
+  assert.equal(safeName('a&#39;b`c\\d'), 'a#39;bcd');
+  assert.equal(safeName('  Sam\n\tLee '), 'Sam Lee');
+  assert.equal(safeName('x'.repeat(100)).length, 40);
+  assert.equal(safeName(42), '');
+  for(const ch of ['<', '>', '&', '`', '\\', "'", '"']) assert.ok(!safeName(`a${ch}b`).includes(ch), ch);
+});
+
+test('applyRoster cleans a stored name, and keeps the placeholder when nothing is left', () => {
+  const drafters = [{ id: 'a', name: 'Spot A', open: true }, { id: 'b', name: 'Spot B', open: true }];
+  const out = applyRoster(drafters, { a: { name: '<b>Sam</b>' }, b: { name: '<>' } });
+  assert.deepEqual(out[0], { id: 'a', name: 'bSam/b' });
+  assert.equal(out[1], drafters[1]);
 });

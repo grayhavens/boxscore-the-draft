@@ -95,8 +95,34 @@ export function openSpots(groupId){
 export function applyRoster(drafters, assigned){
   return drafters.map(d => {
     const a = d.open && assigned && assigned[d.id];
-    return a ? { id: d.id, name: a.name } : d;
+    const name = a ? safeName(a.name) : '';
+    return name ? { id: d.id, name } : d;
   });
+}
+
+// A person's name as typed on the landing page's claim form or the admin
+// page, made safe to drop anywhere the app renders a drafter's name. The
+// app builds HTML from template strings and puts names straight in, in
+// text, in attributes and inside onclick='...' strings, so a name must
+// not be able to close any of them. Rather than trust every one of those
+// places to escape, a name simply can't hold the characters that matter:
+// < > & ` \ are dropped, and straight quotes become curly ones (so
+// O'Brien still reads right). Control characters and runs of whitespace
+// become one space. The worker cleans names on the way in
+// (worker/claims.js); applyRoster cleans them again on the way out, which
+// covers anything stored before this existed. Pure, shared with the worker.
+export const DRAFTER_NAME_MAX = 40;
+
+export function safeName(value, max = DRAFTER_NAME_MAX){
+  if(typeof value !== 'string') return '';
+  return value
+    .replace(/[<>&`\\]/g, '')
+    .replace(/'/g, '’')
+    .replace(/"/g, '”')
+    .replace(/[\s\u0000-\u001F\u007F]+/g, ' ')
+    .trim()
+    .slice(0, max)
+    .trim();
 }
 
 // How many spots a group runs with, set on the system admin page (the

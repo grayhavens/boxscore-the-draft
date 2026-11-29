@@ -93,6 +93,7 @@ function showGate(groupId, groupName){
       const result = await check(groupId, entered);
       form.classList.remove('busy');
       if(!result){ error.textContent = 'Couldn’t reach the server. Try again.'; return; }
+      if(result.limited){ error.textContent = 'Too many tries. Wait an hour, then try again.'; return; }
       if(result.required && !result.ok){ error.textContent = 'That code didn’t work. Check it and try again.'; return; }
       store(groupId, entered);
       el.remove();
@@ -126,7 +127,9 @@ export async function ensureAccess(groupId, groupName){
   if((code || knownOpen) && !fromLink){
     check(groupId, code).then(result => {
       apply(result);
-      if(result && result.required && !result.ok){
+      // limited: this network is locked out for guessing (worker/guess-limit.js),
+      // which says nothing about this device's code, so keep it.
+      if(result && result.required && !result.ok && !result.limited){
         store(groupId, '');
         window.location.reload();
       }
@@ -137,7 +140,7 @@ export async function ensureAccess(groupId, groupName){
   const result = await Promise.race([check(groupId, code), new Promise(r => setTimeout(() => r(null), FIRST_CHECK_WAIT_MS))]);
   apply(result);
   if(result && result.required && !result.ok){
-    store(groupId, '');
+    if(!result.limited) store(groupId, '');
     await showGate(groupId, groupName);
   }
 }

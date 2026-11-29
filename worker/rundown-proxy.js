@@ -206,7 +206,8 @@ import { LEGACY_GROUP_ID, isKnownGroup, drafterIdsFor, adminSecretName } from '.
 import { pushEnabled, parseSubscription, parsePrefs, saveDevice, removeDevice, loadDevices, sendPush, pushToDrafters } from './web-push.js';
 import { pointsAlerts } from './points-alert.js';
 import { handleChampions } from './champions.js';
-import { checkCommissionerSecret } from './commissioner-token.js';
+import { guardedCommissionerCheck, clientIp, AUTH_FAIL_WINDOW_SECONDS } from './auth-guard.js';
+import { parseFavorites, MAX_FAVORITES_BODY_BYTES } from './favorites.js';
 import { handleSystemAdmin } from './system-admin.js';
 import { handleClaim, loadClaims, dismissClaim, confirmClaim, addPerson, editSpot } from './claims.js';
 import { handleInterest, loadInterest, dismissInterest } from './interest.js';
@@ -299,8 +300,13 @@ function json(data, status, headers){
 // Each group has its own password secret (adminSecretName in js/groups.js),
 // and the system admin page can mint a signed stand-in for it
 // (worker/commissioner-token.js).
-function isAuthorized(request, env, group){
-  return checkCommissionerSecret(request.headers.get('X-Admin-Password'), env[adminSecretName(group)], group);
+// Every check is behind the per-IP failed-guess limit (worker/auth-guard.js).
+function commissionerCheck(request, env, group){
+  return guardedCommissionerCheck(env, clientIp(request), request.headers.get('X-Admin-Password'), env[adminSecretName(group)], group);
+}
+
+async function isAuthorized(request, env, group){
+  return (await commissionerCheck(request, env, group)).ok;
 }
 
 /* ---- Adding a new league or upstream endpoint: keep this scalable ----
@@ -769,8 +775,8 @@ function handleSeasonLock(request, url, env, group, leagueKey, headers){
 // FAVORITES STORE section for why this deliberately skips the
 // X-Admin-Password gate. Expected PUT body: a plain array of team keys
 // (js/data.js's TEAM_META keys); the client computes the full list and
-// PUTs it wholesale, so validation here is just "is this the shape we
-// expect", same discipline as every other KV write in this file.
+// PUTs it wholesale. Being open, it's bounded by worker/favorites.js:
+// at most 8 KB, 100 keys, each shaped like a team key.
 async function handleFavorites(request, url, env, group, draftTeamId, headers){
   if(!drafterIdsFor(group).includes(draftTeamId)){
     return new Response('Not found', { status: 404, headers });
@@ -784,17 +790,14 @@ async function handleFavorites(request, url, env, group, draftTeamId, headers){
   }
 
   if(request.method === 'PUT'){
-    let body;
-    try {
-      body = await request.json();
-    } catch (e){
-      return new Response('Invalid JSON body', { status: 400, headers });
-    }
-    if(!Array.isArray(body) || !body.every(k => typeof k === 'string')){
-      return new Response('Expected an array of team keys', { status: 400, headers });
-    }
-    await env.LEAGUE_FACTS.put(kvKey, JSON.stringify(body));
-    return json(body, 200, headers);
+    // Open route, so the body is bounded (worker/favorites.js): a small
+    // array of team-key-shaped strings, each once.
+    const length = Number(request.headers.get('Content-Length'));
+    if(length > MAX_FAVORITES_BODY_BYTES) return new Response('Too large', { status: 413, headers });
+    const parsed = parseFavorites(await request.text());
+    if(parsed.error) return new Response(parsed.error, { status: parsed.status, headers });
+    await env.LEAGUE_FACTS.put(kvKey, JSON.stringify(parsed.list));
+    return json(parsed.list, 200, headers);
   }
 
   return new Response('Method not allowed', { status: 405, headers });
@@ -1194,16 +1197,19 @@ async function route(request, env, ctx){
   // need them before anyone has a code), and the password-only verify.
   const isGated = isGroupRoute && !['/access/check', '/claim', '/roster', '/sports', '/admin/verify', '/news/refresh'].includes(url.pathname);
   if(isGated){
-    const denied = await gateRequest(env, group, url, headers);
+    const denied = await gateRequest(env, group, url, headers, clientIp(request));
     if(denied) return denied;
   }
 
-  if(url.pathname === '/access/check') return handleAccessCheck(request, url, env, group, headers, { json });
+  if(url.pathname === '/access/check') return handleAccessCheck(request, url, env, group, headers, { json, ip: clientIp(request) });
 
   if(url.pathname === '/admin/verify'){
     if(request.method !== 'GET') return new Response('Method not allowed', { status: 405, headers });
-    return await isAuthorized(request, env, group)
-      ? json({ ok: true }, 200, headers)
+    // 429 once this IP has guessed wrong too often, so the sign-in can
+    // say to wait rather than "Incorrect password".
+    const { ok, limited } = await commissionerCheck(request, env, group);
+    return ok ? json({ ok: true }, 200, headers)
+      : limited ? new Response('Too many tries', { status: 429, headers: { ...headers, 'Retry-After': String(AUTH_FAIL_WINDOW_SECONDS) } })
       : new Response('Unauthorized', { status: 401, headers });
   }
 

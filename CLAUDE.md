@@ -105,6 +105,7 @@ Bindings: KV `LEAGUE_FACTS`, DOs `CHAT_ROOM`, `DRAFT_ROOM`. Client config: `DASH
 - Any new upstream call goes through `cachedUpstreamFetch` in the worker; never put a private key in client JS.
 - nflverse depth chart relies on "newest snapshot first" ordering; if it flips, it silently returns old data.
 - Launch splash must stay the first thing in `<body>`.
+- Pages serves the whole repo: a new top-level folder or file the app doesn't load goes in `_redirects`.
 - Draft day can't be redone: rehearse per `docs/draft-day-runbook.md`.
 - A finished `main` room goes live as the newest class on every device by itself (`js/live-class.js`, needs the
   worker's `finishedAt`); the export only pins a reviewed copy. Lock finished leagues before a draft ends.
