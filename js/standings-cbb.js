@@ -44,7 +44,7 @@ import { leagueOf, TEAM_META, DRAFT_TEAMS } from './data.js';
 import { teamBadgeHtml, abbrFromName, formatWinPct, standingsOwnerHtml, standingsToggleHtml, retryPending, NEUTRAL_BADGE_STYLE } from './utils.js';
 import { fetchEspnCbbRankings, fetchEspnCbbStandings } from './espn.js';
 import { renderStandings, standingsDataChanged } from './board.js';
-import { cacheGet, cacheSet } from './frozen-cache.js';
+import { cacheGet, cacheSet, isLeagueFrozen } from './frozen-cache.js';
 
 import { isFreshAt } from './cache-fresh.js';
 // ---- Full-roster records (all 30 drafted teams, one bulk ESPN call) ----
@@ -70,6 +70,12 @@ export function loadEspnCbbStandingsCache(){
     const raw = cacheGet('mcbb', ESPN_CBB_STANDINGS_CACHE_KEY);
     if(!raw) return;
     const parsed = JSON.parse(raw);
+    // A live copy saved before 2026-12-04 holds conference records in
+    // wins/losses (see espnEntryStats in js/espn.js) and no
+    // confWinPercent: drop it so the next fetch replaces it, rather than
+    // showing 0-0 for up to an hour. A frozen past-season snapshot is
+    // all there is for that season, so it's kept as it is.
+    if(parsed && parsed.rows && !isLeagueFrozen('mcbb') && parsed.rows.length && !('confWinPercent' in parsed.rows[0])) return;
     if(parsed && parsed.rows){
       espnCbbStandingsCache.rows = parsed.rows;
       espnCbbStandingsCache.fetchedAt = parsed.fetchedAt || null;
@@ -132,15 +138,24 @@ export function findCbbRecord(meta){
 // small standalone version instead: filter espnCbbStandingsCache's 365
 // teams down to this team's own conference (30+ teams even for one
 // conference, e.g. the ACC's 18 — real rank, not a top-25-only
-// approximation), sorted the same win%-then-name way NBA's
-// sortConference does.
+// approximation), sorted by conference win% (how a conference's
+// regular-season title is decided, so "Win conference regular season"
+// reads the right order), then overall win% (so it means something
+// before conference play starts), then name.
+// A cache saved before confWinPercent existed has none: every row ties
+// there and the overall win% decides, until the hourly refetch.
 export function computeCbbConferenceStandings(conferenceAbbr){
   const rows = (espnCbbStandingsCache.rows || []).filter(row => row.conferenceAbbr === conferenceAbbr);
-  return rows.sort((a, b) => {
-    const pa = a.winPercent ?? -1, pb = b.winPercent ?? -1;
-    if(pb !== pa) return pb - pa;
-    return a.teamName.localeCompare(b.teamName);
-  });
+  return rows.sort(compareCbbConferenceRows);
+}
+
+// Pure comparator, exported for tests.
+export function compareCbbConferenceRows(a, b){
+  const ca = a.confWinPercent ?? -1, cb = b.confWinPercent ?? -1;
+  if(cb !== ca) return cb - ca;
+  const pa = a.winPercent ?? -1, pb = b.winPercent ?? -1;
+  if(pb !== pa) return pb - pa;
+  return a.teamName.localeCompare(b.teamName);
 }
 
 export function cbbConferenceRank(meta){
@@ -251,12 +266,17 @@ export function renderCbbRankingRow(rank){
   const ownerHtml = standingsOwnerHtml(teamKey, 'mcbb');
   // Same two-tier record treatment as the Drafted view's row (see
   // .person-record-chip in css/style.css and renderCbbByDrafterRow
-  // below).
-  const m = /^(\d+)-(\d+)/.exec(rank.record || '');
-  const wins = m ? parseInt(m[1], 10) : null;
-  const losses = m ? parseInt(m[2], 10) : null;
+  // below). The record is the standings' (every D1 team is in them),
+  // the same one Home, the team page and the Drafted view show; the
+  // poll's own record stops at the day the poll came out, a game or two
+  // behind by midweek. The poll's is the fallback while standings load.
+  const row = (espnCbbStandingsCache.rows || []).find(r => r.id === rank.id);
+  const m = row && row.wins != null ? null : /^(\d+)-(\d+)/.exec(rank.record || '');
+  const wins = row && row.wins != null ? row.wins : (m ? parseInt(m[1], 10) : null);
+  const losses = row && row.wins != null ? row.losses : (m ? parseInt(m[2], 10) : null);
+  const record = wins !== null ? `${wins}-${losses}` : (rank.record || '');
   const pct = wins !== null && (wins + losses) > 0 ? wins / (wins + losses) : null;
-  const recordHtml = `<span class="person-record-primary">${rank.record || ''}</span>${pct !== null ? `<span class="person-record-secondary">${formatWinPct(pct)}</span>` : ''}`;
+  const recordHtml = `<span class="person-record-primary">${record}</span>${pct !== null ? `<span class="person-record-secondary">${formatWinPct(pct)}</span>` : ''}`;
 
   return `
     <div class="standings-row ${teamKey ? 'clickable' : ''}" ${teamKey ? `onclick="openTeamPage('${teamKey}', 'standings', this)"` : ''}>
