@@ -129,7 +129,7 @@ import { effectiveDrafters, activeRoster, loadSize } from './roster.js';
 import { liveGroupCaps } from './sports.js';
 import { pushToDrafters } from './web-push.js';
 import { draftTimeAlert } from './draft-time-alert.js';
-import { checkCommissionerSecret } from './commissioner-token.js';
+import { guardedCommissionerCheck, clientIp } from './auth-guard.js';
 
 const MAX_QUEUE = 100;
 const MAX_TEAM_ID_LENGTH = 60;
@@ -218,7 +218,7 @@ export class DraftRoom extends DurableObject {
       const mock = isMockRoom(this.room);
       const { 0: client, 1: server } = new WebSocketPair();
       this.ctx.acceptWebSocket(server);
-      server.serializeAttachment({ commissioner: mock, authFailures: 0, sent: [] });
+      server.serializeAttachment({ commissioner: mock, authFailures: 0, sent: [], ip: clientIp(request) });
       server.send(JSON.stringify({ type: 'hello', now: Date.now(), state: publicState(this.state), pool: this.state.pool }));
       if(mock) server.send(JSON.stringify({ type: 'authed', ok: true }));
       server.send(JSON.stringify({ type: 'presence', here: this.presentDrafters() }));
@@ -586,7 +586,7 @@ export class DraftRoom extends DurableObject {
       return;
     }
     const group = this.group || LEGACY_GROUP_ID;
-    const ok = await checkCommissionerSecret(msg.password, this.env[adminSecretName(group)], group);
+    const { ok } = await guardedCommissionerCheck(this.env, attachment.ip, msg.password, this.env[adminSecretName(group)], group);
     if(ok){
       attachment.commissioner = true;
     } else {

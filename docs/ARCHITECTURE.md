@@ -74,7 +74,7 @@ Pure logic in `js/` is shared by the browser, the worker (wrangler bundles it) a
 | `GET /access/check` | invite code status `{required, ok}` | public |
 | `GET /admin/verify` | check commissioner password/token | password header |
 | `GET/PUT /facts/<lg>`, `/adjustments/<lg>`, `/lock/<lg>` | League Facts store | PUT: `X-Admin-Password` |
-| `GET/PUT /favorites/<drafter>` | favorites per drafter | open (Origin-checked) |
+| `GET/PUT /favorites/<drafter>` | favorites per drafter | open (Origin-checked); PUT bounded by `worker/favorites.js`: 8 KB, 100 team-key-shaped strings |
 | `GET/PUT /activity` | activity feed + points sample (triggers points alerts), one per season (`?season=`) | group code |
 | `GET /points/history` | daily points samples | group code |
 | `/chat/ws` | ChatRoom WebSocket | Origin check + group code |
@@ -99,7 +99,7 @@ Group routes are gated by the invite code (`?gc=`) except `/access/check`, `/cla
 
 Worker files: `chat-room.js`, `draft-room.js` (Durable Objects), `web-push.js`, `points-alert.js`,
 `draft-time-alert.js`, `claims.js`, `roster.js`, `sports.js`, `champions.js`, `points-history.js`, `golf.js`,
-`chat-game.js`, `access-code.js`, `access-auth.js`, `commissioner-token.js`, `system-admin.js`, `admin-log.js`,
+`chat-game.js`, `access-code.js`, `access-auth.js`, `commissioner-token.js`, `auth-guard.js`, `guess-limit.js`, `favorites.js`, `system-admin.js`, `admin-log.js`,
 `welcome-email.js`.
 
 ## External services
@@ -132,6 +132,8 @@ Worker files: `chat-room.js`, `draft-room.js` (Durable Objects), `web-push.js`, 
 ## Deployment
 
 - **Static site:** Cloudflare Pages project `boxscorethedraft`, Git-connected to `grayhavens/boxscore-the-draft`.
+  Pages serves the whole repo, so `_redirects` sends the folders the app never loads (`worker/`, `docs/`, `tools/`,
+  `tests/`, `.claude/`, `.github/`) and root files like `CLAUDE.md` to `/`; a new top-level folder the app doesn't load goes there too.
   Production branch `main`; build command, output dir and root dir all empty (serves the repo root as is).
   Preview deployments for every branch and PR (with PR comments), on `<branch>.boxscorethedraft.pages.dev`.
   Custom domains: `boxscore.space`, `www.boxscore.space`, `thedraft.boxscore.space`, `seasonticket.boxscore.space`.
@@ -176,7 +178,10 @@ dev / preview hosts; only the group id). The landing reads it (`groupFromCookie`
 group", over "Find your group"; with no cookie, a quiet "Already in a group?" row links every group in `js/groups.js`.
 Both open with the same splash handoff as the group cards.
 A group with `open: true` roster spots in `js/groups.js` shows there as a recruiting card (a spots meter, the draft date from `GET /draft/status`, and "Claim a spot ›" opening a claim form inside the card with name and email, both required; no link into its app until its last spot is filled): `POST /claim` (`worker/claims.js`)
-stores the request in KV, rate-limited per IP, with no push alert; instead it emails the platform admin (worker secret
+stores the request in KV, rate-limited per IP, with no push alert. Every name that can reach the roster (a claim, an
+admin add or rename) goes through `safeName` (`js/groups.js`), which drops angle brackets, ampersands, backticks and
+backslashes and turns straight quotes curly, so a name can't carry HTML; `applyRoster` cleans names again on read,
+covering older records. Instead of a push alert, the claim emails the platform admin (worker secret
 `CLAIM_ALERT_EMAIL`, sent through Resend) who claimed and a link to `boxscore.space/admin?group=<id>`, which opens on that group. The admin page lists claims at the top: **Confirm**
 (name editable first) gives the person the group's next open spot with no deploy, under that spot's id, in the
 `roster@<group>` KV record (`worker/roster.js`). `applyRoster` in `js/groups.js` is how everything reads it: the
@@ -224,7 +229,9 @@ they still score, and gets scores-only leagues added from the catalog (`withScor
 state (chat, draft room, activity, favorites, facts, points history, push), with no accounts. One shared code per group
 (`access@<group>` in KV, like `maple-river-42`), set from the system admin page's Invite code section: **Make a code**
 starts in soft mode (the worker logs a missing or wrong code but lets it through), **Enforce** turns the gate on, and
-New code / Remove do what they say. The invite link `https://<group>.boxscore.space/#code=<code>` stores the code on the
+New code / Remove do what they say. 20 different wrong codes from one IP in an hour lock it out of the gate and
+`/access/check` (which then says `limited`, and the gate says to wait) through `worker/guess-limit.js`; an old code
+resent by a stale device counts once, and a request with no code isn't a guess. The invite link `https://<group>.boxscore.space/#code=<code>` stores the code on the
 device (`js/access.js` takes it from the fragment at boot, from `js/group.js`, and leaves other fragment pieces alone);
 a device with no code (the Home Screen app starts from `manifest.json`'s fixed `start_url`, with its own storage) gets a
 full-screen prompt for it once. `withGroupQuery` adds `?gc=<code>` to every group call, a query param because a
@@ -560,7 +567,11 @@ route (`wrangler.toml`; `workers_dev = true` keeps the app's workers.dev address
 Access JWT itself (`worker/access-auth.js`), because the same routes are public on workers.dev. "Open as commissioner"
 mints a 12-hour token signed with that group's own password (`worker/commissioner-token.js`). The group app takes it from
 the `#commissioner=` URL fragment (`js/admin.js`) and stores it in place of a typed password, and every commissioner
-check accepts either. Rotating a group's password cancels its tokens. It's the one desktop-first page: a sidebar
+check accepts either. Rotating a group's password cancels its tokens. Every commissioner check (REST writes,
+`/admin/verify`, the draft room's `auth` frame, chat's @everyone) goes through `worker/auth-guard.js`: 10 different
+wrong passwords from one IP in 15 minutes (`worker/guess-limit.js`, KV `authfail:<ip>`, stored hashed) lock that IP
+out of every check, a right password included, until the window passes; a stale saved password resent on every
+reconnect counts once. `/admin/verify` answers 429 and the sign-in says to wait. It's the one desktop-first page: a sidebar
 picks Platform (health tiles, a "Needs attention" queue, every group in a table, the admin log) or one group (summary
 strip, claims, the live draft's setup and time poll answers, one Roster table of every spot with an Edit emails mode for
 the named spots, invite code, announcement, welcome email with a live preview, alert devices, chat moderation, that

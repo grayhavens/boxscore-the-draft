@@ -1,0 +1,17 @@
+# Cloudflare Pages serves this whole repo as the site (no build step), so
+# everything here would otherwise be public at <group>.boxscore.space/<path>:
+# the worker's source, plans, tools, tests and editor config. None of it is
+# loaded by the app (the worker imports from js/, never the reverse), so
+# each is sent to the home page instead. Pages has no 404 status for
+# _redirects, and a redirect wins over a file at the same path.
+# The GitHub repo is public too; this keeps the live site to the app itself.
+# A new top-level folder the app doesn't load belongs here as well.
+/worker/*      /  302
+/docs/*        /  302
+/tools/*       /  302
+/tests/*       /  302
+/.claude/*     /  302
+/.github/*     /  302
+/.gitignore    /  302
+/CLAUDE.md     /  302
+/_redirects    /  302
