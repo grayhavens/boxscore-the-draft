@@ -263,6 +263,14 @@ back `seasonType` 1: every team reads 0-0 until opening night. Each row carries 
 year, and the core-API division fetches ask for that year rather than the calendar year; for NBA/NHL,
 ESPN's 2027 is 2026-27, so the calendar year used to fetch last season's final division records.
 
+Every standings parser reads a team's stats through `espnEntryStats` (`js/espn.js`): overall-season
+stats only. College standings repeat each stat name once per split (home, road, vs AP Top 25, vs
+conference), told apart by `type` (`vsconf_wins`); keyed by name alone, CBB records read as the
+conference record (0-0 before conference play) everywhere but the Rank view, until 2026-12-04. CBB
+rows also carry `confWins`/`confLosses`/`confWinPercent`, which order `computeCbbConferenceStandings`
+(conference win%, then overall). The CFB and CBB Rank views show the standings record, not the poll's,
+which stops at the day the poll came out; so Home, the team page, Rank and Drafted all show one record.
+
 **CFB records** come from ESPN's FBS standings (`fetchEspnCfbFullStandings`), plus one extra row for
 NDSU, the drafted FCS team those standings never list. NDSU's record is read from its team schedule
 (`fetchEspnCfbTeamRecord` → `parseEspnScheduleRecord`, tests `tests/espn-team-record.test.mjs`): the

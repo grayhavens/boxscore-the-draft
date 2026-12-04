@@ -1,0 +1,143 @@
+{
+ "team": {
+  "id": "2066",
+  "location": "Binghamton"
+ },
+ "stats": [
+  {
+   "name": "losses",
+   "type": "losses",
+   "value": 4.0
+  },
+  {
+   "name": "streak",
+   "type": "streak",
+   "value": 1.0
+  },
+  {
+   "name": "winPercent",
+   "type": "winpercent",
+   "value": 0.6
+  },
+  {
+   "name": "wins",
+   "type": "wins",
+   "value": 6.0
+  },
+  {
+   "name": "overall",
+   "type": "total",
+   "summary": "6-4"
+  },
+  {
+   "name": "losses",
+   "type": "home_losses",
+   "value": 0.0
+  },
+  {
+   "name": "streak",
+   "type": "home_streak",
+   "value": 1.0
+  },
+  {
+   "name": "winPercent",
+   "type": "home_winpercent",
+   "value": 1.0
+  },
+  {
+   "name": "wins",
+   "type": "home_wins",
+   "value": 2.0
+  },
+  {
+   "name": "Home",
+   "type": "home",
+   "summary": "2-0"
+  },
+  {
+   "name": "losses",
+   "type": "road_losses",
+   "value": 4.0
+  },
+  {
+   "name": "streak",
+   "type": "road_streak",
+   "value": 1.0
+  },
+  {
+   "name": "winPercent",
+   "type": "road_winpercent",
+   "value": 0.5
+  },
+  {
+   "name": "wins",
+   "type": "road_wins",
+   "value": 4.0
+  },
+  {
+   "name": "losses",
+   "type": "vsaprankedteams_losses",
+   "value": 0.0
+  },
+  {
+   "name": "streak",
+   "type": "vsaprankedteams_streak",
+   "value": 0.0
+  },
+  {
+   "name": "winPercent",
+   "type": "vsaprankedteams_winpercent",
+   "value": 0.0
+  },
+  {
+   "name": "wins",
+   "type": "vsaprankedteams_wins",
+   "value": 0.0
+  },
+  {
+   "name": "losses",
+   "type": "vsusarankedteams_losses",
+   "value": 0.0
+  },
+  {
+   "name": "streak",
+   "type": "vsusarankedteams_streak",
+   "value": 0.0
+  },
+  {
+   "name": "winPercent",
+   "type": "vsusarankedteams_winpercent",
+   "value": 0.0
+  },
+  {
+   "name": "wins",
+   "type": "vsusarankedteams_wins",
+   "value": 0.0
+  },
+  {
+   "name": "losses",
+   "type": "vsconf_losses",
+   "value": 0.0
+  },
+  {
+   "name": "streak",
+   "type": "vsconf_streak",
+   "value": 0.0
+  },
+  {
+   "name": "winPercent",
+   "type": "vsconf_winpercent",
+   "value": 0.0
+  },
+  {
+   "name": "wins",
+   "type": "vsconf_wins",
+   "value": 0.0
+  },
+  {
+   "name": "vs. Conf.",
+   "type": "vsconf",
+   "summary": "0-0"
+  }
+ ]
+}

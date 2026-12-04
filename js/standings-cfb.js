@@ -369,12 +369,20 @@ export function renderCfbRankingRow(rank){
   // Same two-tier record treatment as the Drafted view's row (see
   // .person-record-chip in css/style.css and renderCfbByDrafterRow
   // below) — the raw W-L record as the bold line, win% called out
-  // underneath.
-  const parsedRecord = parseWinLossRecord(rank.record);
+  // underneath. The record is the standings' (findCfbRecord for a
+  // drafted team, the FBS row by school otherwise), the same one Home,
+  // the team page and the Drafted view show; the poll's own record stops
+  // at the day the poll came out. The poll's is the fallback while
+  // standings load.
+  const live = teamKey
+    ? findCfbRecord(meta)
+    : (espnCfbRecordsCache.rows || []).find(row => normalizeSchoolName(row.location) === normalizeSchoolName(rank.location || ''));
+  const parsedRecord = live && live.wins != null ? { wins: live.wins, losses: live.losses } : parseWinLossRecord(rank.record);
+  const record = parsedRecord ? `${parsedRecord.wins}-${parsedRecord.losses}` : (rank.record || '');
   const pct = parsedRecord && (parsedRecord.wins + parsedRecord.losses) > 0
     ? parsedRecord.wins / (parsedRecord.wins + parsedRecord.losses)
     : null;
-  const recordHtml = `<span class="person-record-primary">${rank.record || ''}</span>${pct !== null ? `<span class="person-record-secondary">${formatWinPct(pct)}</span>` : ''}`;
+  const recordHtml = `<span class="person-record-primary">${record}</span>${pct !== null ? `<span class="person-record-secondary">${formatWinPct(pct)}</span>` : ''}`;
 
   return `
     <div class="standings-row ${teamKey ? 'clickable' : ''}" ${teamKey ? `onclick="openTeamPage('${teamKey}', 'standings', this)"` : ''}>

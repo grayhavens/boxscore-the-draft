@@ -137,6 +137,32 @@ function standingsSeason(flatRows){
 // live 2026-10-07: NBA came back seasonType 1 with exhibition records
 // like 0-1), which reads as if the season had started. Ask for the
 // regular season (seasontype=2) instead: an honest 0-0 until opening night.
+// One standings entry's stats as { name: value }, overall season only,
+// plus the in-conference split on its own. College standings repeat the
+// same stat names once per split: overall, home, road, vs AP Top 25, vs
+// ranked and vs conference, each a full set of wins/losses/winPercent
+// and so on, told apart only by `type` ("wins" vs "vsconf_wins").
+// Keying by name alone let the last split win, so every men's college
+// basketball record read as its conference record (confirmed live
+// 2026-12-04: Binghamton's overall 6-4 came out 0-0, conference play not
+// yet begun) on Home, the team page and the Drafted view, while the
+// Rank view (the poll's own record) was right. The pro leagues send one
+// copy of each name, so they read the same as before. Exported for tests.
+export function espnEntryStats(entry){
+  const stats = {}, confStats = {};
+  (entry && entry.stats || []).forEach(s => {
+    if(!s || !s.name) return;
+    const type = String(s.type || '');
+    const split = type.indexOf('_');
+    if(split === -1){
+      if(!(s.name in stats)) stats[s.name] = s.value;
+    } else if(type.slice(0, split) === 'vsconf'){
+      if(!(s.name in confStats)) confStats[s.name] = s.value;
+    }
+  });
+  return { stats, confStats };
+}
+
 async function fetchEspnFlatStandings(path){
   let data = await fetchEspnJSON(path);
   if(data && isPreseasonTable(data)){
@@ -148,8 +174,7 @@ async function fetchEspnFlatStandings(path){
   data.children.forEach(conf => {
     const entries = (conf.standings && conf.standings.entries) || [];
     entries.forEach(entry => {
-      const stats = {};
-      (entry.stats || []).forEach(s => { stats[s.name] = s.value; });
+      const { stats, confStats } = espnEntryStats(entry);
       rows.push({
         id: entry.team.id,
         conference: conf.name,
@@ -189,7 +214,8 @@ async function fetchEspnFlatStandings(path){
         // code, not human-readable), while this needs the real sentence.
         // See getLeagueRuleTeams in js/league-facts.js.
         clincherDescription: (entry.stats || []).find(s => s.name === 'clincher')?.description || null,
-        stats
+        stats,
+        confStats
       });
     });
   });
@@ -284,7 +310,15 @@ export async function fetchEspnWnbaStandings(){
 // fetchEspnWnbaStandings do.
 export async function fetchEspnCbbStandings(){
   const rows = await fetchEspnFlatStandings('/apis/v2/sports/basketball/mens-college-basketball/standings');
-  return rows ? rows.map(r => Object.assign(mapNbaLikeRow(r), { conferenceAbbr: r.conferenceShortName || r.conferenceAbbr })) : null;
+  // confWins/confLosses/confWinPercent: the in-conference record, which
+  // is what orders a conference's own table (computeCbbConferenceStandings
+  // in js/standings-cbb.js); wins/losses/winPercent are the overall record.
+  return rows ? rows.map(r => Object.assign(mapNbaLikeRow(r), {
+    conferenceAbbr: r.conferenceShortName || r.conferenceAbbr,
+    confWins: r.confStats.wins ?? null,
+    confLosses: r.confStats.losses ?? null,
+    confWinPercent: r.confStats.winPercent ?? null
+  })) : null;
 }
 
 // NHL conference standings — verified live (2026-09-11). Hockey's
@@ -864,10 +898,10 @@ export async function fetchEspnEplStandings(){
   if(!Array.isArray(entries)) return null;
 
   return entries.map(entry => {
-    const stat = name => {
-      const s = (entry.stats || []).find(x => x.name === name);
-      return s ? s.value : null;
-    };
+    // Overall-season stats only, the same reader every other league's
+    // standings use (espnEntryStats above).
+    const { stats } = espnEntryStats(entry);
+    const stat = name => stats[name] ?? null;
     return {
       id: entry.team.id,
       teamName: espnTeamName(entry.team),
