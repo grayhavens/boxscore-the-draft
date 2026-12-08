@@ -69,8 +69,9 @@ import {
   postseasonStarted, currentRoundName, titleGameDate
 } from './postseason-math.js';
 
-// The ladder's sizes. Phone: 84px rungs, 40px chips with 26px badges, six
-// to a row, evenly spread; the champion's chip as the crown card's logo,
+// The ladder's sizes. Phone: 84px rungs (a rung of two or more rows grows
+// to fit them, 8px above and below: ladderGeometry), 40px chips with 26px
+// badges, six to a row, evenly spread; the champion's chip as the crown card's logo,
 // its badge doubled (52px), centered 42px in from the rung's left and top.
 // Wide (a league picked on its own at 900px and up, ladderWide): taller
 // rungs, 52px chips with 36px badges, eight to a row, each game's two chips

@@ -136,7 +136,7 @@ test('ladder layout: two rows past six chips, one row otherwise', () => {
   const wc = S.teams.filter(t => t.rung === 0);
   assert.equal(wc.length, 12);
   const ys = new Set(wc.map(t => pos[t.id].y));
-  assert.deepEqual([...ys].sort((a, b) => a - b), [4 * 84 + 4, 4 * 84 + 44]);
+  assert.deepEqual([...ys].sort((a, b) => a - b), [4 * 84 + 8, 4 * 84 + 48]);
   const div = S.teams.filter(t => t.rung === 1);
   assert.ok(div.every(t => pos[t.id].y === 3 * 84 + 26));
 });
@@ -172,15 +172,15 @@ test('opponents sit side by side: NFL Wild Card and Divisional', () => {
   const pos0 = ladderLayout(S0.teams, { top: 1, games: S0.games });
   const wc = S0.teams.filter(t => t.rung === 0);
   // AFC games on the first row (2v7, 3v6, 4v5), the NFC's on the second.
-  assert.deepEqual(rowOf(pos0, wc, 84 + 4), ['NE', 'LAC', 'JAX', 'BUF', 'PIT', 'HOU']);
-  assert.deepEqual(rowOf(pos0, wc, 84 + 44), ['CHI', 'GB', 'PHI', 'SF', 'CAR', 'LAR']);
+  assert.deepEqual(rowOf(pos0, wc, 84 + 8), ['NE', 'LAC', 'JAX', 'BUF', 'PIT', 'HOU']);
+  assert.deepEqual(rowOf(pos0, wc, 84 + 48), ['CHI', 'GB', 'PHI', 'SF', 'CAR', 'LAR']);
   assert.equal(matchups(S0.teams, S0.games).length, 6);
 
   const S1 = snapshot(nfl(), 1, opts(NFL_RULES, NFL_OWNERS));
   const pos1 = ladderLayout(S1.teams, { top: 1, games: S1.games });
   const div = S1.teams.filter(t => t.rung === 1);
-  assert.deepEqual(rowOf(pos1, div, 4), ['DEN', 'BUF', 'NE', 'HOU']);
-  assert.deepEqual(rowOf(pos1, div, 44), ['SEA', 'SF', 'CHI', 'LAR']);
+  assert.deepEqual(rowOf(pos1, div, 8), ['DEN', 'BUF', 'NE', 'HOU']);
+  assert.deepEqual(rowOf(pos1, div, 48), ['SEA', 'SF', 'CHI', 'LAR']);
 });
 
 // The wide ladder's sizes (js/postseason.js DIMS.wide).
@@ -195,7 +195,7 @@ test('wide ladder: a game is one unit, its chips pairGap either side of its two 
   });
   // Twelve Wild Card chips still split into two rows of three games, on the taller rows.
   const wc = S0.teams.filter(t => t.rung === 0);
-  assert.deepEqual([...new Set(wc.map(t => pos[t.id].y))].sort((x, y) => x - y), [108 + 4, 108 + 56]);
+  assert.deepEqual([...new Set(wc.map(t => pos[t.id].y))].sort((x, y) => x - y), [108 + 8, 108 + 60]);
   assert.deepEqual([...new Set(wc.map(t => pos[t.id].fx))].sort(), [1 / 6, 3 / 6, 5 / 6]);
   // The byes sit alone on Divisional, on its one row, with no offset.
   const byes = S0.teams.filter(t => t.rung === 1);

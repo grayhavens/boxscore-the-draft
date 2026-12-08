@@ -101,10 +101,10 @@ test('a crowded first rung wraps into rows of up to six and grows', () => {
   const geo = ladderGeometry(teams, { top: 0, games: S.games, rungs: 7 });
   assert.equal(geo.rows[0].length, 4);
   assert.ok(geo.rows[0].every(r => r.length <= 6));
-  assert.equal(geo.heights[0], 8 + 4 * 40);
+  assert.equal(geo.heights[0], 16 + 4 * 40);
   assert.equal(geo.height, geo.heights[0]);
   const pos = ladderLayout(teams, { top: 0, games: S.games, champRung: 6 });
-  assert.deepEqual([...new Set(Object.values(pos).map(p => p.y))].sort((a, b) => a - b), [4, 44, 84, 124]);
+  assert.deepEqual([...new Set(Object.values(pos).map(p => p.y))].sort((a, b) => a - b), [8, 48, 88, 128]);
 });
 
 test('drafted opponents pair up only when both are on the ladder', () => {

@@ -156,12 +156,12 @@ test('NHL wide ladder: two rows of pairs on a rung are far enough apart for thei
   const geo = ladderGeometry(placed, { ...wide, rungs: 5 });
   // The first round's eight pairs: two rows of four, the rung grown to fit.
   assert.equal(geo.rows[0].length, 2);
-  assert.equal(geo.heights[0], 140);
+  assert.equal(geo.heights[0], 156);
   const pos = ladderLayout(placed, { ...wide, champRung: 4 });
   const ys = [...new Set(geo.rows[0].flat().map(t => pos[t.id].y))].sort((x, y) => x - y);
   assert.ok(ys[1] - ys[0] >= 64 + 6);
-  // The phone's rungs don't change: 84px for up to two 40px rows, else
-  // grown row by row (its first round here is four rows, three to a half).
+  // The phone's rungs: 84px for one row, else grown row by row with 8px
+  // above and below (its first round here is four rows, three to a half).
   const phone = ladderGeometry(placed, { games: S.games, top: 4, rungs: 5, sides: POSTSEASON_LEAGUES.nhl.sides });
-  assert.deepEqual([0, 1, 2, 3].map(k => phone.heights[k]), [0, 1, 2, 3].map(k => (phone.rows[k] || []).length > 2 ? 8 + phone.rows[k].length * 40 : 84));
+  assert.deepEqual([0, 1, 2, 3].map(k => phone.heights[k]), [0, 1, 2, 3].map(k => (phone.rows[k] || []).length >= 2 ? 16 + phone.rows[k].length * 40 : 84));
 });

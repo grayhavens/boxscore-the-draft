@@ -142,12 +142,12 @@ test('WNBA ladder: each series over keeps its pair, the winner’s ghost beside 
   // Without the ghosts a series over never pairs (the winner moved up).
   assert.equal(matchups(S.teams, S.games).length, 0);
   // Both sides of each pair share a row, so the count sits between them,
-  // and eight chips on the first round still fit its rung (two rows).
+  // and eight chips on the first round fit its rung (two rows, grown to 96px).
   const pos = ladderLayout(placed, { games: S.games, top: 3, champRung: 3 });
   assert.ok(pairs.every(p => pos[p[0].id].y === pos[p[1].id].y));
   const geo = ladderGeometry(placed, { games: S.games, top: 3, rungs: 4 });
   assert.equal(geo.rows[0].length, 2);
-  assert.equal(geo.heights[0], 84);
+  assert.equal(geo.heights[0], 96);
   // Before a game, no ghosts.
   assert.equal(ladderGhosts(S.teams, snapshot(b, 0)).length, 0);
 });

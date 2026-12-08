@@ -720,6 +720,8 @@ export function seriesResultLine(r){
 // share's) and `dx` the chip's px offset from it.
 const PER_ROW = 6;
 export const ROW_H = 40;
+// Space above a multi-row rung's first row and below its last.
+const ROW_PAD = 8;
 function rungRows(teams, games, sides = null, perRow = PER_ROW, pairGap = null){
   if(sides) return splitRows(teams, games, sides, perRow, pairGap);
   const seed = t => t.seed ?? 99;
@@ -809,9 +811,10 @@ export function ladderGeometry(teams, { rungH = 84, rowH = ROW_H, perRow = PER_R
   const heights = [], tops = [];
   for(let k = 0; k < rungs; k++){
     const n = rows[k] ? rows[k].length : 0;
-    // Two rows fit a phone's rung; the wide ladder's taller rows (each
-    // pair on its backing) grow it to fit.
-    heights[k] = n > 2 ? 8 + n * rowH : Math.max(rungH, n * rowH);
+    // A rung of two or more rows grows to fit them, with ROW_PAD above and
+    // below (a phone's 84px rung held two 41px rows with nothing to spare,
+    // so the second row spilled past its bottom edge: the CFP's First Round).
+    heights[k] = n >= 2 ? Math.max(rungH, 2 * ROW_PAD + n * rowH) : Math.max(rungH, n * rowH);
   }
   let y = 0;
   for(let k = rungs - 1; k >= 0; k--){
@@ -836,7 +839,7 @@ export function ladderLayout(teams, { rungH = 84, rowH = ROW_H, oneRowY = 26, pe
     const y0 = geo.tops[k] ?? (top - Number(k)) * rungH;
     rows.forEach((row, r) => row.forEach((t, i) => {
       if(crown && Number(k) === champRung){ pos[t.id] = { fx: 0, x: crown.x, y: y0 + crown.y }; return; }
-      pos[t.id] = { fx: geo.fx ? geo.fx[t.id] : (i + 0.5) / row.length, y: y0 + (rows.length >= 2 ? 4 + r * rowH : oneRowY) };
+      pos[t.id] = { fx: geo.fx ? geo.fx[t.id] : (i + 0.5) / row.length, y: y0 + (rows.length >= 2 ? ROW_PAD + r * rowH : oneRowY) };
       if(geo.dx) pos[t.id].dx = geo.dx[t.id];
     }));
   });

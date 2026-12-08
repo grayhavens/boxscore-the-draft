@@ -761,13 +761,18 @@ Golfers are in the swipe order and the wide rail with your teams. The page repai
 (`setGolferPageRefresher`).
 
 **Since last time** (`js/since.js`, pure `js/since-math.js`, `docs/delight-plan.md` Phase 4): back after 8 hours or
-more, Home leads with a swipeable stack: a summary card (rank, points and locked points against `bx-last-seen`, the
-visit baseline written whenever the app is put away, plus your teams' record), then up to four notable cards (locks and
-clinches, postseason games and upsets, a series against one drafter, single games), from each of your teams' ESPN
-schedules. It only drops in when something above a single game happened or your rank moved; otherwise just the
-"N updates" pill beside the Home title, which opens the cards once. Off before a group's first draft, while the draft
-card leads Home or a draft is live; reduced motion gets a sheet list. If ranks take longer than 3.5s to settle on a
-cold launch, the cards go up without them and are rebuilt (as the pill) once they land, so a rank move is never lost.
+more, one sheet opens, once per return: "Away N days", a summary card (rank, points and locked points against
+`bx-last-seen`, the visit baseline written whenever the app is put away, plus your teams' record), up to three one-line
+highlights (locks and clinches, postseason games and upsets, a series against one drafter, single games, from each of
+your teams' ESPN schedules) and Got it. Nothing stays behind: no swipe stack, no "N updates" pill (both dropped in
+December 2026, when people were checking in every few days and the cards and counts piled up). Off before a group's
+first draft, while the draft card leads Home or a draft is live, and never over another open sheet. It waits up to 8s
+for the ranks, then goes up without them.
+
+**Activity** (`js/activity.js`, Points → Activity): two short lists, "Your points" (your change on the right) and
+"Around the league" (who it moved, as one plain line), eight rows each until Show all; a lock's row is gold-washed. No
+unread badge on the segment and no filters. Rank-move events stay in the feed (they drive the 1st-place alert) but
+aren't listed; the Leaderboard's arrows show those.
 
 **League history** (`js/history.js`, `js/champions.js`, `worker/champions.js`): Points → History shows the newest
 champion, every recorded season's final standings and an all-time table (titles, then top-3 finishes, then average

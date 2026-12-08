@@ -136,7 +136,7 @@ system admin), `1280px` (chat docks as a column), `1100px`, `1179px`. No breakpo
 | `pathToPointsHtml({now, max, rules, toggle, open})`, `formStripHtml` (a game's `res` replaces W/L/D: a golfer's finish), `nextGameHtml` (`title`, `live`, `rightHtml`, no `home`: a golfer's week) | team page |
 | `mentionHtml`, `mentionListHtml` | chat mentions |
 | `draftClockHtml` / `setDraftClock`, `clockHeroHtml`, `pickLandingHtml`, `snakeRailHtml`, `clockMiniHtml` | draft room |
-| `updateCardHtml`, `updateStatsHtml`, `updateStackHtml`, `updatesPillHtml` | Since last time |
+| `updateCardHtml`, `updateStatsHtml`, `rankBadgeHtml` | Since last time (the summary card in its sheet) |
 | `tipHtml({text, onclose})` | one-time gesture hint pill (`.tip`), shown by `js/tips.js` |
 | `bannerHtml({text\|html, tone, note, actionLabel, onaction, actionHtml, cls})` | tinted callout (`.peek-banner`; `.live`, `.prov`, `.note`): the peek banner (`cls: 'peek'`), prior-season / final-standings / preview-data notes, the commissioner's lock status |
 | `sheetHtml({title, sub, onclose, html, bodyId, bodyCls})`, `sheetHeadHtml({…, eyebrowHtml, extraHtml, rightHtml, cls, titleCls})` | the inside of a `.modal` sheet: title row with the round ×, then the body (overlays stay in `index.html`, opened by `js/sheet.js`) |

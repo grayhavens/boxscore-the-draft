@@ -37,7 +37,7 @@ import { currentDraftTeamId } from './board.js';
 import { assignRank } from './rank.js';
 import { raceHtml, raceMount, raceUnmount } from './race.js';
 import { currentProfileId } from './identity.js';
-import { activityPanelHtml, activityRecentHtml, markActivitySeen, runActivityDetection, unseenCount, leagueTileHtml } from './activity.js';
+import { activityPanelHtml, activityRecentHtml, runActivityDetection, leagueTileHtml } from './activity.js';
 import { drafterLinesHtml, drafterLeagueKeys, loadLineInputs } from './lines.js';
 import { historyPanelHtml, drafterTitlesHtml, loadHistory, hasHistory } from './history.js';
 import { compareHtml, comparePickerHtml, setupCompareSticky, fillSameRace, bonusStandings, loadBonusInputs } from './compare.js';
@@ -555,17 +555,16 @@ export function obTableHtml(rows, opts = {}){
   });
 }
 
-function obSegments(badge){
-  return [{ key: 'standings', label: 'Leaderboard' }, { key: 'activity', label: 'Activity', badge }]
+function obSegments(){
+  return [{ key: 'standings', label: 'Leaderboard' }, { key: 'activity', label: 'Activity' }]
     .concat(PRE_DRAFT ? [] : [{ key: 'race', label: 'Race' }])
     .concat(hasHistory() ? [{ key: 'history', label: 'History' }] : []);
 }
-const obSegmentKeys = () => obSegments(0).map(s => s.key);
+const obSegmentKeys = () => obSegments().map(s => s.key);
 
 function obListHtml(rows){
   const me = rows.find(r => r.id === obYouId());
-  const badge = obSegment === 'activity' ? 0 : unseenCount();
-  const seg = segmentedControlHtml(obSegments(badge), obSegment, 'obSetSegment');
+  const seg = segmentedControlHtml(obSegments(), obSegment, 'obSetSegment');
   const body = obSegment === 'activity' ? activityPanelHtml()
     : obSegment === 'race' ? raceHtml(rows)
     : obSegment === 'history' ? historyPanelHtml(obYouId())
@@ -1160,8 +1159,6 @@ let obHistoryAsked = false;
 function obRenderWide(container, rows, simBanner, growNow, push){
   if(obDetailId && !rows.some(r => r.id === obDetailId)){ obDetailId = null; obCompareId = null; }
   if(!obDetailId) obCompareId = null;
-  // Activity is always on screen here, which marks it seen.
-  if(unseenCount() > 0) markActivitySeen(true);
   if(hasHistory() && !obHistoryAsked){ obHistoryAsked = true; loadHistory(); }
   const surface = `wide:${obMode}`;
   const before = !growNow && !push && container.dataset.obSurface === surface ? obSnapshot(container) : null;
@@ -1219,9 +1216,6 @@ export function renderOverallStandings(opts){
 
   const viewEl = document.getElementById('view-overall');
   if(viewEl && viewEl.classList.contains('active')) updateUrlParam('seg', obSegment);
-  // Looking at the feed is what marks it seen — quietly, so the Home link
-  // and badge repaint without re-entering this render.
-  if(obSegment === 'activity' && unseenCount() > 0) markActivitySeen(true);
   // Re-rank: only a re-render of the same list glides (never entering
   // the tab, a push back from a detail, a segment switch, or switching
   // between real and simulated data).
