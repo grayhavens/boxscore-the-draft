@@ -135,7 +135,8 @@ test('MLB 2026: each Division Series pair carries its tally, written under it', 
 test('MLB 2026: the tally costs the ladder no room', () => {
   const S = snapshot(early(), 1, { rules: RULES });
   const geo = ladderGeometry(S.teams, { top: 1, games: S.games });
-  assert.equal(geo.heights[1], 84);
+  // Two rows of four: the rung's 96px (two 40px rows and 8px either side), tally or not.
+  assert.equal(geo.heights[1], 96);
   const tb = S.games.find(g => g.series && g.series.wins[S.teams.find(t => t.abbr === 'TB').id] !== undefined);
   assert.deepEqual(Object.values(tb.series.wins).sort(), [0, 1]);
 });

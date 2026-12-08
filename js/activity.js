@@ -9,8 +9,12 @@
    places — anything smaller is left to the Table's arrows). Rank moves
    show as one event per day, each drafter's net move for the day.
 
-   It renders as the Activity half of the Points tab (js/overall.js's
-   Table | Activity switch), plus the slim link row on Home.
+   It renders as the Activity segment of the Points tab: two short lists,
+   "Your points" and "Around the league", one compact row per change and
+   no unread count (people check in every few days, so a count only ever
+   grew). Rank moves stay in the feed (they drive alerts) but aren't
+   listed: the Leaderboard's arrows show those. What changed while you
+   were away comes once, as js/since.js's sheet.
 
    Detection lives here in the browser because the scoring logic does
    (standings -> who holds a line -> drafter points; see js/league-facts.js
@@ -46,7 +50,7 @@ import { isLeagueLocked, leagueLocksSettled, getLockedRuleTeams } from './season
 import { leagueInputsSettled, leagueSeasonUnderway } from './league-facts.js';
 import { fetchSeasonPhaseCached, SEASON_PHASE_LEAGUES, wasSeasonUnderwayAt } from './season-phase.js';
 import { currentDraftTeamId } from './board.js';
-import { obRankedRows, isObSimulated, obLeagueColor, obLeagueFullName, obOpenSheet, obSinceTs, obSinceLabel } from './overall.js';
+import { obRankedRows, isObSimulated, obLeagueColor, obLeagueFullName, obOpenSheet } from './overall.js';
 import { currentBonusHolders } from './compare.js';
 import { ACTIVE_SEASON_ID, IS_SEASON_BACKGROUND, scopedKey, withScopeQuery } from './season.js';
 import { LATEST_SEASON_ID } from './seasons/index.js';
@@ -68,12 +72,11 @@ import { eplStandingsCache, fetchEplStandingsTable } from './standings-epl.js';
 import { espnCfbRecordsCache, fetchEspnCfbRecordsCached } from './standings-cfb.js';
 import { espnCbbStandingsCache, fetchEspnCbbStandingsCached } from './standings-cbb.js';
 
-import { activityRowHtml, filterTabHtml, revealActiveTab } from './ui.js';
+import { activityRowHtml, buttonHtml } from './ui.js';
 // Each season has its own feed (the worker keys it by ?season=), so an
 // older one kept running in the background (js/season-background.js)
 // never mixes into the newest's.
 const FEED_KEY = scopedKey('teamDashboardActivityFeed');
-const SEEN_KEY = scopedKey('teamDashboardActivitySeen');
 const DETECT_COOLDOWN_MS = 5 * 60 * 1000;
 const INPUTS_WAIT_MS = 8000;
 // v2: totals/ranks are projected, plus per-league `locked` and `live`.
@@ -82,7 +85,9 @@ const SNAPSHOT_VERSION = 2;
 // The shared state, mirrored to localStorage so the Home card can paint
 // before the network answers.
 let feed = loadFeed();
-let listFilter = 'all';
+// Activity shows this many rows per list until Show all.
+const LIST_CAP = 8;
+let showAll = false;
 
 // A rule/bonus event for a league whose season wasn't under way when it
 // was logged can't have scored — an older client (before the season gate
@@ -119,26 +124,6 @@ function applyServerState(state){
   feed = next;
   try { localStorage.setItem(FEED_KEY, json); } catch (e){}
   return true;
-}
-
-// ---- Seen / unseen (per device) ----
-
-function lastSeen(){
-  try { return parseInt(localStorage.getItem(SEEN_KEY), 10) || 0; } catch (e){ return 0; }
-}
-
-export function unseenCount(){
-  const seen = lastSeen();
-  return visibleEvents().filter(e => e.ts > seen).length;
-}
-
-// `quiet` is for the Points render itself: the caller is already drawing
-// the badge-free Points page, so nothing else repaints.
-export function markActivitySeen(quiet){
-  const newest = visibleEvents().reduce((m, e) => Math.max(m, e.ts), 0);
-  if(newest <= lastSeen()) return;
-  try { localStorage.setItem(SEEN_KEY, String(newest)); } catch (e){}
-  if(!quiet) refreshActivityUi();
 }
 
 // ---- Fetch / store ----
@@ -566,31 +551,12 @@ function tileHtml(e){
   return leagueTileHtml(e.league);
 }
 
-function kindTagHtml(e){
-  if(e.type === 'lock') return '<span class="pts-tag lock-in">Locked in</span>';
-  if(e.type === 'rank') return '<span class="pts-tag rank">Projected rank</span>';
-  return '<span class="pts-tag live">Live</span>';
-}
-
 function signed(n){
   return (n > 0 ? '+' : '&minus;') + Math.abs(n);
 }
 
 function moveText(m){
   return `${m.to < m.from ? '&#9650;' : '&#9660;'}${Math.abs(m.from - m.to)}`;
-}
-
-// "Around the league" chips: every drafter the event touched.
-function chipsHtml(e){
-  const chips = [];
-  (e.deltas || []).forEach(d => {
-    if(e.type === 'lock') chips.push(`<span class="act-chip locked">${drafterName(d.id)} ${signed(d.pts)} locked</span>`);
-    else chips.push(`<span class="act-chip ${d.prov ? 'prov' : (d.pts > 0 ? 'win' : 'loss')}">${drafterName(d.id)} ${signed(d.pts)}</span>`);
-  });
-  (e.moves || []).forEach(m => {
-    chips.push(`<span class="act-chip rank">${drafterName(m.id)} ${moveText(m)}</span>`);
-  });
-  return chips.join('');
 }
 
 // What an event did to one drafter: { html, cls, lock } or null.
@@ -609,15 +575,15 @@ export function myDelta(e){
   return deltaFor(e, currentDraftTeamId);
 }
 
-// Everyone else's part in an event you're in, as plain text.
-function othersLine(e){
-  const me = currentDraftTeamId;
-  const parts = (e.deltas || []).filter(d => d.id !== me).map(d => `${drafterName(d.id)} ${signed(d.pts)}`)
-    .concat((e.moves || []).filter(m => m.id !== me).map(m => `${drafterName(m.id)} ${moveText(m)}`));
-  return parts.join(' &middot; ');
+// Who an event moved, as one plain line ("Drew +2 · Isaac −2"); `skip`
+// leaves one drafter out (you, on your own rows, where your part is on
+// the right).
+function whoLine(e, skip = null){
+  return (e.deltas || []).filter(d => d.id !== skip).map(d => `${drafterName(d.id)} ${signed(d.pts)}`).join(' &middot; ');
 }
 
-// Today: "2h" / "now"; otherwise "Yesterday" or the weekday.
+// Today: "2h" / "now"; then "Yesterday", the weekday this past week, and
+// the date before that (people check in every few days).
 function timeText(ts){
   const now = Date.now();
   if(sameDay(ts, now)){
@@ -627,7 +593,8 @@ function timeText(ts){
     return Math.floor(mins / 60) + 'h';
   }
   if(sameDay(ts, now - 86400000)) return 'Yesterday';
-  return new Date(ts).toLocaleDateString([], { weekday: 'short' });
+  if(now - ts < 6 * 86400000) return new Date(ts).toLocaleDateString([], { weekday: 'short' });
+  return new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
 function sameDay(a, b){
@@ -650,81 +617,54 @@ function mineEvent(e){
   return (e.deltas || []).some(d => d.id === me) || (e.moves || []).some(m => m.id === me);
 }
 
-// One feed row. `mine` rows lead with your own delta on the right and
-// name everyone else in a plain line; the rest show every drafter as chips.
+// One feed row: the league tile, what happened, and one plain line of who
+// it moved. Your rows put your own change on the right; a lock's row is
+// gold-washed (those points are permanent).
 function rowHtml(e, mine){
   const d = mine ? myDelta(e) : null;
   const right = d
     ? `<span class="act-delta ${d.cls}">${d.html}</span><span class="act-time">${d.lock ? 'locked &middot; ' : ''}${timeText(e.ts)}</span>`
-    : `<span class="act-time">${timeText(e.ts)}</span>`;
-  const detail = mine
-    ? (othersLine(e) ? `<span class="act-sub">${othersLine(e)}</span>` : '')
-    : `${e.sub ? `<span class="act-sub">${escapeHtml(e.sub)}</span>` : ''}<span class="act-chips">${chipsHtml(e)}</span>`;
+    : `<span class="act-time">${e.type === 'lock' ? 'locked &middot; ' : ''}${timeText(e.ts)}</span>`;
+  const who = whoLine(e, mine ? currentDraftTeamId : null);
   return activityRowHtml({
     tileHtml: tileHtml(e),
-    kindHtml: kindTagHtml(e),
     title: e.title,
-    bodyHtml: `${mine && e.sub && e.type === 'lock' ? `<span class="act-sub">${escapeHtml(e.sub)}</span>` : ''}${detail}`,
+    bodyHtml: who ? `<span class="act-sub">${who}</span>` : '',
     rightHtml: right,
     onclick: eventAction(e),
     lock: e.type === 'lock'
   });
 }
 
-function sectionHtml(label, note, items, mine){
+function sectionHtml(label, items, mine){
   if(!items.length) return '';
   return `
-    <div class="ob-section-title ob-section-split"><span>${label}</span>${note || ''}</div>
+    <div class="ob-section-title"><span>${label}</span></div>
     <div class="ob-card act-group">${items.map(e => rowHtml(e, mine)).join('')}</div>
   `;
 }
 
-// "Live +3 since Tue": your net Live change across the feed since the
-// Points rank baseline (js/overall.js). Lock events don't count — they
-// turn Live into Locked without moving projected.
-function myLiveNote(events){
-  const since = obSinceTs();
-  const sum = events.filter(e => e.ts > since && e.type !== 'lock' && e.type !== 'rank')
-    .reduce((s, e) => s + ((e.deltas || []).find(d => d.id === currentDraftTeamId && d.prov) || { pts: 0 }).pts, 0);
-  if(!sum) return '';
-  const label = obSinceLabel(since);
-  return `<span class="ob-section-note ${sum < 0 ? 'risk' : 'lv'}">Live ${signed(sum)}${label ? ' ' + label : ''}</span>`;
-}
-
-export function setActivityFilter(key){
-  listFilter = ['all', 'mine', 'locked', 'rank'].includes(key) ? key : 'all';
+window.activityShowAll = function(){
+  showAll = true;
   if(window.renderOverallStandings) window.renderOverallStandings();
-  const tabs = document.querySelector('#overall-content .filter-chips');
-  if(tabs) revealActiveTab(tabs);
-}
-window.setActivityFilter = setActivityFilter;
+};
 
-const FILTERS = [
-  { key: 'all', label: 'All' }, { key: 'mine', label: 'My teams' },
-  { key: 'locked', label: 'Locked in' }, { key: 'rank', label: 'Rank moves' }
-];
-
-// The Activity half of the Points tab.
+// The Activity segment of the Points tab: your changes, then everyone
+// else's, newest first, LIST_CAP of each until Show all. Rank moves are
+// left to the Leaderboard's arrows.
 export function activityPanelHtml(){
-  const events = visibleEvents();
-  const mine = events.filter(mineEvent);
-  let body;
-  if(listFilter === 'locked'){
-    body = sectionHtml('Locked in', '<span class="ob-section-note locked">Permanent</span>', events.filter(e => e.type === 'lock'), false);
-  } else if(listFilter === 'rank'){
-    body = sectionHtml('Projected rank moves', '', events.filter(e => e.type === 'rank'), false);
-  } else {
-    body = sectionHtml('Moved your points', myLiveNote(mine), mine, true)
-      + (listFilter === 'all' ? sectionHtml('Around the league', '', events.filter(e => !mineEvent(e)), false) : '');
-  }
+  const events = visibleEvents().filter(e => e.type !== 'rank');
+  const mine = events.filter(mineEvent), rest = events.filter(e => !mineEvent(e));
+  const cut = list => showAll ? list : list.slice(0, LIST_CAP);
+  let body = sectionHtml('Your points', cut(mine), true) + sectionHtml('Around the league', cut(rest), false);
   if(!body){
-    body = `<div class="ob-idle-block"><div class="ob-idle-title">Nothing here yet</div><div class="ob-idle-body">No scoring lines have moved for this filter.</div></div>`;
+    body = `<div class="ob-idle-block"><div class="ob-idle-title">Nothing yet</div><div class="ob-idle-body">When a team crosses a line that scores, it shows up here.</div></div>`;
   }
+  const more = !showAll && (mine.length > LIST_CAP || rest.length > LIST_CAP)
+    ? buttonHtml({ label: 'Show all', variant: 'secondary', cls: 'act-more', onclick: 'activityShowAll()' }) : '';
   return `
-    <div class="filter-chips" role="tablist">${FILTERS.map(f =>
-      filterTabHtml({ label: f.label, active: f.key === listFilter, onclick: `setActivityFilter('${f.key}')` })
-    ).join('')}</div>
     ${body}
+    ${more}
     <div class="act-foot">Only changes that move points. Game results stay on Scores.</div>
   `;
 }

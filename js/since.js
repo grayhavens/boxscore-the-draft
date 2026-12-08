@@ -1,18 +1,14 @@
 /* Since last time (docs/delight-plan.md, Phase 4): when you come back after
-   8 hours or more, the notable things that happened while you were away,
-   as a stack of cards over Home. A summary first (your rank, points, newly
-   locked points and your teams' record), then up to four of: points
-   locking or a clinch, postseason games and upsets, a series against one
-   drafter ("Drew beat you 5–1"), single games. Swipe them away (or Clear
-   all) and Home's rows cascade in, with an "N updates" pill beside the
-   title that reopens them once. Tapping the pill counts as having seen
-   them, so it goes; it's also gone the next time the app is put away.
+   8 hours or more, one sheet with what happened while you were away. A
+   summary card first (your rank, points, newly locked points and your
+   teams' record), then up to three one-line highlights: points locking or
+   a clinch, postseason games and upsets, a series against one drafter
+   ("Drew beat you 5–1"), single games. Got it closes it, and that's it:
+   no stack to swipe through and no pill left behind. People check in
+   every few days, so it's a short catch-up, shown once per return.
 
-   The stack only drops in when something above a single game happened or
-   your rank moved. Otherwise, the pill alone: a quiet night stays quiet.
-
-   The pure half (which cards, in what order, what they say, when to
-   prompt) is js/since-math.js. Here: gathering the inputs and drawing.
+   The pure half (which cards, in what order, what they say) is
+   js/since-math.js. Here: gathering the inputs and drawing.
 
    - Games come from each of your teams' ESPN schedules (one fetch per
      team, however long you were away), for leagues that are scoring now
@@ -24,15 +20,14 @@
      still supplies clinches and a lock's exact points while it has them.
 
    Never before a group's first draft, while the draft card leads Home, or
-   while a draft is live. With reduced motion (or no View Transitions)
-   there's no stack: the pill opens the same cards as a sheet. If the
-   inputs take too long, or you've already moved on from Home, the pill
-   alone shows instead of the stack dropping in on top of you. */
+   while a draft is live, and never over another open sheet. It waits up
+   to RANK_WAIT_MS for the ranks (a rank move is the headline); past that
+   it goes up without them. */
 
 import { DRAFT_TEAMS, TEAM_META, LEAGUES, LEAGUE_SCORING, PRIOR_SEASON_DISPLAY_LEAGUES, PRE_DRAFT, isScoresOnly } from './data.js';
 import { currentProfileId } from './identity.js';
 import { activityEventsSince, buildPointsSnapshot, latestPointsSnapshot, loadActivity, leagueTileHtml } from './activity.js';
-import { obLeagueColor, obLeagueFullName } from './overall.js';
+import { obLeagueFullName } from './overall.js';
 import { FLAT_SCHEDULE_LEAGUES } from './live-data.js';
 import { fetchEspnTeamSchedule } from './espn.js';
 import { getLockedRuleTeams, isLeagueLocked, leagueLocksSettled } from './season-lock.js';
@@ -40,29 +35,23 @@ import { leagueSeasonUnderway } from './league-facts.js';
 import { isDraftLiveNow } from './draft-live.js';
 import { isDraftUpcoming, isDraftPollOpen } from './draft-schedule.js';
 import { ACTIVE_SEASON } from './season.js';
-import { teamBadgeHtml, lockBodyScroll, unlockBodyScroll, openSheetOverlay, MOVE_SLOP, SWIPE_COMMIT, FLING_VELOCITY, NEUTRAL_BADGE_STYLE, escapeHtml } from './utils.js';
-import { fxOn, once, stagger, pop } from './motion-fx.js';
-import { attachDrag, releaseDirection } from './gestures.js';
+import { lockBodyScroll, openSheetOverlay, isSheetOpen, NEUTRAL_BADGE_STYLE, escapeHtml } from './utils.js';
+import { once } from './motion-fx.js';
 import {
-  updateCardHtml, updateStackHtml, updatesPillHtml, updateStatsHtml, rankBadgeHtml, tagHtml,
+  updateCardHtml, updateStatsHtml, rankBadgeHtml, tagHtml, activityRowHtml, buttonHtml,
   teamBadgeHtml as uiTeamBadgeHtml, sheetHtml
 } from './ui.js';
-import { isAwayLongEnough, buildCards } from './since-math.js';
+import { isAwayLongEnough, awayLabel, buildCards } from './since-math.js';
 
 const KEY = 'bx-last-seen';
-const EYEBROW = 'Notable results';
 const TITLE = 'Since last time';
 // A game that started this long before the visit could have ended after it.
 const GAME_LEAD_MS = 3 * 60 * 60 * 1000;
-// How long after Home appears the stack may still drop in; later, the pill.
-const SHOW_BUDGET_MS = 4000;
 const SPLASH_WAIT_MS = 4000;
 // Ranks wait on every scoring input; past this the summary goes without them.
-const RANK_WAIT_MS = 3500;
+const RANK_WAIT_MS = 8000;
 
 let checked = false;     // the check has run, so visits may be saved
-let pillCards = null;    // the cards the pill reopens
-let detachDrag = null;
 
 function loadVisit(){
   try {
@@ -170,8 +159,8 @@ function locksSince(prev, me, events){
   }));
 }
 
-// `late` is set when the ranks weren't ready in time: a promise of the
-// cards rebuilt once they land (null when they were there, or never will be).
+// Your cards. Ranks get RANK_WAIT_MS to settle; past that the summary
+// goes without them.
 async function gather(prev, me){
   const snapP = buildPointsSnapshot().catch(() => null);
   const [snap, games] = await Promise.all([
@@ -182,23 +171,16 @@ async function gather(prev, me){
   const events = activityEventsSince(prev.at, me).map(e => ({ ...e, leagueLabel: e.league ? leagueLabel(e.league) : '' }));
   const clinches = events.filter(e => e.type === 'rule' && e.myPts > 0 && (e.clinch || /clinch a playoff spot$/.test(e.title)));
   const locks = locksSince(prev, me, events);
-  const build = s => {
-    const rows = s && s.ranks && s.totals
-      ? DRAFT_TEAMS.filter(d => s.ranks[d.id]).map(d => ({
-        id: d.id, name: d.name, rank: s.ranks[d.id], total: s.totals[d.id],
-        locked: s.lockedTotals ? s.lockedTotals[d.id] : 0
-      }))
-      : null;
-    return buildCards({
-      games, clinches, locks, drafterName,
-      summary: { me, prev, rows, awayMs: Date.now() - prev.at, at: Date.now() }
-    });
-  };
-  const first = build(snap);
-  // A cold launch can take longer than RANK_WAIT_MS to settle every input.
-  // Without ranks a move is invisible, so keep waiting and say it later.
-  const late = snap ? null : snapP.then(s => (s && s.ranks && s.totals ? build(s) : null));
-  return { ...first, late };
+  const rows = snap && snap.ranks && snap.totals
+    ? DRAFT_TEAMS.filter(d => snap.ranks[d.id]).map(d => ({
+      id: d.id, name: d.name, rank: snap.ranks[d.id], total: snap.totals[d.id],
+      locked: snap.lockedTotals ? snap.lockedTotals[d.id] : 0
+    }))
+    : null;
+  return buildCards({
+    games, clinches, locks, drafterName,
+    summary: { me, prev, rows, at: Date.now() }
+  });
 }
 
 // ---- Rendering ----
@@ -207,25 +189,28 @@ function initials(name){
   return String(name || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
 }
 
-function cardHtml(card, flat){
-  const meta = card.teamKey && TEAM_META[card.teamKey];
-  let badgeHtml, color;
-  // The summary's badge is your rank; before ranks load, your initials.
-  if(card.kind === 'summary'){
-    badgeHtml = card.rank ? rankBadgeHtml({ n: card.rank }) : uiTeamBadgeHtml({ text: initials(drafterName(currentProfileId)), style: NEUTRAL_BADGE_STYLE });
-    color = 'var(--accent)';
-  }
-  else if(card.kind === 'series'){ badgeHtml = uiTeamBadgeHtml({ text: initials(drafterName(card.drafterId)), style: NEUTRAL_BADGE_STYLE }); color = 'var(--text-mute)'; }
-  else if(meta){ badgeHtml = teamBadgeHtml(meta); color = meta.accent || 'var(--text-mute)'; }
-  else { badgeHtml = leagueTileHtml(card.league); color = obLeagueColor(card.league); }
-  const metaHtml = (card.locked ? tagHtml({ label: 'Locked', variant: 'locked' }) : '') + escapeHtml(card.meta.filter(Boolean).join(' · '));
+// The summary card: your rank as its badge (before ranks load, your initials).
+function summaryHtml(card){
+  const badgeHtml = card.rank ? rankBadgeHtml({ n: card.rank }) : uiTeamBadgeHtml({ text: initials(drafterName(currentProfileId)), style: NEUTRAL_BADGE_STYLE });
   const statsHtml = card.stats && card.stats.length ? updateStatsHtml({ stats: card.stats }) : '';
-  return updateCardHtml({ color, badgeHtml, title: card.title, body: card.body, metaHtml, corner: card.corner || '', statsHtml, flat });
+  return updateCardHtml({ color: 'var(--accent)', badgeHtml, title: card.title, body: card.body, corner: card.corner || '', statsHtml });
 }
 
-function homeActive(){
-  const v = document.getElementById('view-board');
-  return !!v && v.classList.contains('active');
+// A highlight: one compact row, its league's tile (a series against one
+// drafter can span leagues, so it shows their initials), the title and
+// one line.
+function highlightHtml(card){
+  const league = card.league || (card.teamKey && TEAM_META[card.teamKey] && TEAM_META[card.teamKey].leagueKey);
+  const tileHtml = card.kind === 'series'
+    ? `<span class="act-tile person">${escapeHtml(initials(drafterName(card.drafterId)))}</span>`
+    : league ? leagueTileHtml(league) : '<span class="act-tile person"></span>';
+  return activityRowHtml({
+    compact: true,
+    tileHtml,
+    title: card.title,
+    bodyHtml: card.body ? `<span class="act-sub">${escapeHtml(card.body)}</span>` : '',
+    rightHtml: card.locked ? tagHtml({ label: 'Locked', variant: 'locked' }) : ''
+  });
 }
 
 // Draft first, always: the draft card leads Home, or the room is live.
@@ -233,141 +218,22 @@ function draftLeads(){
   return !!ACTIVE_SEASON.preDraft || isDraftUpcoming() || isDraftPollOpen() || isDraftLiveNow();
 }
 
-// ---- The stack ----
-
-function openStack(cards){
-  if(document.querySelector('.update-stack')) return;
-  const root = document.createElement('div');
-  root.innerHTML = updateStackHtml({ title: TITLE, eyebrow: EYEBROW, cardsHtml: cards.map(c => cardHtml(c, false)).join(''), count: cards.length, onclear: 'sinceClearAll()' });
-  const stack = root.firstElementChild;
-  document.body.appendChild(stack);
-  document.documentElement.classList.add('since-hold');
-  lockBodyScroll();
-
-  const host = stack.querySelector('.update-stack-cards');
-  const els = [...host.children];
-  const countEl = stack.querySelector('.update-stack-count');
-  let idx = 0;
-  let finished = false;
-
-  const setT = (el, t) => { el.style.transition = t; el.style.transitionDelay = '0ms'; };
-  const layout = () => els.forEach((c, j) => {
-    const i = j - idx;
-    if(i < 0) return;
-    c.style.zIndex = String(10 - i);
-    c.style.opacity = i < 3 ? '1' : '0';
-    c.style.transform = `translateY(${i * 14}px) scale(${1 - i * 0.05})`;
-  });
-
-  const finish = () => {
-    if(finished) return;
-    finished = true;
-    if(detachDrag){ detachDrag(); detachDrag = null; }
-    document.removeEventListener('keydown', onKey);
-    setTimeout(() => {
-      stack.classList.add('done');
-      setTimeout(() => {
-        stack.remove();
-        unlockBodyScroll();
-        document.documentElement.classList.remove('since-hold');
-        cascadeHome();
-        showPill(cards);
-      }, 450);
-    }, 250);
-  };
-
-  const out = (c, dir, dy = 0) => {
-    setT(c, 'transform 460ms var(--ease-out), opacity 460ms var(--ease-out)');
-    c.style.transform = `translate(${dir * 440}px, ${dy}px) rotate(${dir * 22}deg)`;
-    c.style.opacity = '0';
-    idx++;
-    countEl.textContent = `${Math.min(idx + 1, els.length)} of ${els.length}`;
-    els.forEach((x, j) => { if(j >= idx) setT(x, 'transform 520ms var(--ease-spring), opacity 300ms var(--ease-out)'); });
-    layout();
-    if(idx >= els.length) finish();
-  };
-
-  // Clear all: the rest go 110ms apart.
-  window.sinceClearAll = () => {
-    if(finished) return;
-    const rest = els.slice(idx);
-    rest.forEach((c, k) => setTimeout(() => out(c, 1), k * 110));
-  };
-  const onKey = e => { if(e.key === 'Escape') window.sinceClearAll(); };
-  document.addEventListener('keydown', onKey);
-
-  detachDrag = attachDrag(host, {
-    slop: MOVE_SLOP,
-    ignore: () => idx >= els.length,
-    onStart: () => {
-      const c = els[idx], next = els[idx + 1];
-      setT(c, 'none');
-      if(next) setT(next, 'none');
-    },
-    onMove: (axis, { dx, dy }) => {
-      const c = els[idx], next = els[idx + 1];
-      c.style.transform = `translate(${dx}px, ${dy * 0.25}px) rotate(${dx / 18}deg)`;
-      if(next){
-        const p = Math.min(1, Math.abs(dx) / 140);
-        next.style.transform = `translateY(${14 - 14 * p}px) scale(${0.95 + 0.05 * p})`;
-      }
-    },
-    onEnd: (axis, { dx, dy, vx, cancelled }) => {
-      const dir = cancelled ? 0 : releaseDirection(dx, vx, { commit: SWIPE_COMMIT.card, fling: FLING_VELOCITY });
-      if(dir){ out(els[idx], dir, dy * 0.25); return; }
-      els.slice(idx, idx + 2).forEach(x => setT(x, 'transform 520ms var(--ease-spring)'));
-      layout();
-    }
-  });
-
-  // Deal in from below, 90ms apart from 200ms.
-  host.getBoundingClientRect();
-  els.forEach((c, j) => { c.style.transitionDelay = `${200 + j * 90}ms`; });
-  layout();
-}
-
-// Home's rows come back up in a cascade, as after the launch splash.
-function cascadeHome(){
-  const rows = [...document.querySelectorAll('#view-board .filter-chips, #view-board .league-tab, #view-board .team')]
-    .filter(el => el.getBoundingClientRect().top < window.innerHeight).slice(0, 12);
-  stagger(rows, [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { step: 45, duration: 520 });
-}
-
-// ---- The pill, and the sheet list (reduced motion) ----
-
-function showPill(cards){
-  const slot = document.getElementById('since-pill');
-  if(!slot || !cards.length) return;
-  pillCards = cards;
-  slot.innerHTML = updatesPillHtml({ count: cards.length, onclick: 'openSinceUpdates()' });
-  pop(slot.firstElementChild, { from: 0.4, duration: 500 });
-}
-
-function dropPill(){
-  pillCards = null;
-  const slot = document.getElementById('since-pill');
-  if(slot) slot.innerHTML = '';
-}
-
-// Tapping the pill is seeing them: it goes, and the cards open once more.
-window.openSinceUpdates = function(){
-  const cards = pillCards;
-  dropPill();
-  if(!cards) return;
-  if(fxOn()){ openStack(cards); return; }
+function openSheet(cards, awayMs){
   const overlay = document.getElementById('modal-overlay');
   const content = document.getElementById('modal-content');
-  if(!overlay || !content) return;
+  if(!overlay || !content || isSheetOpen(overlay)) return;
+  const [head, ...rest] = cards;
+  const highlights = rest.length ? `<div class="ob-card act-group">${rest.map(highlightHtml).join('')}</div>` : '';
   content.innerHTML = sheetHtml({
     title: TITLE,
-    sub: EYEBROW,
+    sub: `Away ${awayLabel(awayMs)}`,
     onclose: 'closeModalSheet()',
-    bodyCls: 'update-list',
-    html: cards.map(c => cardHtml(c, true)).join('')
+    bodyCls: 'since-sheet',
+    html: summaryHtml(head) + highlights + buttonHtml({ label: 'Got it', onclick: 'closeModalSheet()' })
   });
   openSheetOverlay(overlay);
   lockBodyScroll();
-};
+}
 
 // ---- Boot ----
 
@@ -385,18 +251,11 @@ async function check(){
   // No baseline yet (this device's first visit), or back too soon.
   if(!me || PRE_DRAFT || !prev || !isAwayLongEnough(prev.at, Date.now())) return;
 
-  const [{ cards, prompt, late }, homeAt] = await Promise.all([gather(prev, me), splashGone().then(() => Date.now())]);
-  if(draftLeads() || !once(`since:${prev.at}`)) return;
-  // Ranks that landed after the wait: the pill, never a stack dropping in late.
-  if(late) late.then(r => { if(r && r.cards.length && !draftLeads() && !document.querySelector('.update-stack')) showPill(r.cards); }).catch(() => {});
-  if(!cards.length) return;
-
-  // The stack only drops in for something notable, on a Home you haven't
-  // started using yet.
-  const drop = prompt && fxOn() && homeActive() && window.scrollY < 40 && !document.querySelector('.modal-overlay.open')
-    && Date.now() - homeAt < SHOW_BUDGET_MS;
-  if(drop) openStack(cards);
-  else showPill(cards);
+  const [{ cards }] = await Promise.all([gather(prev, me), splashGone()]);
+  if(!cards.length || draftLeads()) return;
+  const overlay = document.getElementById('modal-overlay');
+  if(isSheetOpen(overlay) || !once(`since:${prev.at}`)) return;
+  openSheet(cards, Date.now() - prev.at);
 }
 
 export function startSince(){
@@ -405,8 +264,6 @@ export function startSince(){
     saveVisit();
   });
   document.addEventListener('visibilitychange', () => {
-    if(document.visibilityState !== 'hidden') return;
-    saveVisit();
-    dropPill();
+    if(document.visibilityState === 'hidden') saveVisit();
   });
 }

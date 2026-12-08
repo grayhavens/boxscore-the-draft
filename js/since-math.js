@@ -1,8 +1,8 @@
 /* Since last time: the pure half (docs/delight-plan.md, Phase 4).
 
-   Turns what happened while you were away into a short stack of cards:
-   a summary first (rank, points, locked points, your teams' record), then
-   the most notable things, in this order:
+   Turns what happened while you were away into one short sheet: a summary
+   first (rank, points, locked points, your teams' record), then up to
+   three highlights, the most notable in this order:
      1. a league locking your points, or a team of yours clinching;
      2. postseason games and upsets (a ranked opponent beaten, or losing
         as the ranked side);
@@ -10,18 +10,13 @@
         their teams: "Drew beat you 5–1"), most games first;
      4. a single game against a drafter's team;
      5. any other result.
-   The stack only shows when something above a single game happened, or
-   your rank moved; otherwise js/since.js shows just the pill.
-
-   js/since.js gathers the inputs and draws the stack; this module imports
+   js/since.js gathers the inputs and draws the sheet; this module imports
    nothing from the browser so Node tests can check it (tests/since.test.mjs). */
 
-export const MAX_CARDS = 5;          // the summary plus four
+export const MAX_CARDS = 4;          // the summary plus three highlights
 export const AWAY_MS = 8 * 60 * 60 * 1000;
 
 const WEIGHT = { lock: 6, big: 5, series: 4, drafter: 2, result: 1 };
-// Anything at or above this makes the stack worth showing.
-const PROMPT_WEIGHT = WEIGHT.series;
 
 export function fmtPts(n){
   return String(Math.round(Math.abs(n) * 10) / 10);
@@ -120,7 +115,7 @@ export function seriesCard(drafterId, drafterName, games){
   const shown = sorted.slice(0, 2).map(line);
   const more = sorted.length - shown.length;
   return {
-    kind: 'series', id: `s:${drafterId}`, at: sorted[0].at, drafterId, count: games.length,
+    kind: 'series', id: `s:${drafterId}`, at: sorted[0].at, drafterId, count: games.length, league: sorted[0].league,
     weight: WEIGHT.series,
     teamKey: sorted[0].teamKey,
     title,
@@ -159,16 +154,16 @@ export function clinchCard(e){
 // The first card: where you stand now against the last visit. `rows` is
 // today's [{ id, name, rank, total, locked }] (null when not loaded);
 // `prev` the visit's { ranks, totals, lockedTotals }; `record` your
-// teams' { W, L, D } while away.
-export function summaryCard({ me, prev, rows, record, awayMs, at }){
-  const away = `Away ${awayLabel(awayMs)}.`;
+// teams' { W, L, D } while away. How long you were away is the sheet's
+// subtitle (js/since.js), so the body doesn't repeat it.
+export function summaryCard({ me, prev, rows, record, at }){
   const rec = record.W + record.L + record.D ? `${record.W}–${record.L}${record.D ? `–${record.D}` : ''}` : '';
   const mine = rows && rows.find(r => r.id === me);
   const was = prev && prev.ranks ? prev.ranks[me] : null;
   if(!mine){
     return {
       kind: 'summary', id: 'summary', weight: Infinity, at, moved: false,
-      title: rec ? `Your teams went ${rec}` : 'Since last time', body: away,
+      title: rec ? `Your teams went ${rec}` : 'Welcome back', body: '',
       stats: [], meta: []
     };
   }
@@ -212,7 +207,7 @@ export function summaryCard({ me, prev, rows, record, awayMs, at }){
   return {
     kind: 'summary', id: 'summary', weight: Infinity, at, moved, rank: mine.rank,
     corner: moved ? `${up ? '▲' : '▼'}${Math.abs(was - mine.rank)}` : '',
-    title, body: [away, how, gap].filter(Boolean).join(' '),
+    title, body: [how, gap].filter(Boolean).join(' '),
     stats, meta: []
   };
 }
@@ -221,9 +216,8 @@ export function summaryCard({ me, prev, rows, record, awayMs, at }){
 
 // `games`: your games while away; `locks`: lockCard inputs; `clinches`:
 // your clinch events; the summary card's inputs ride in `summary`.
-// Returns { cards, total, prompt }: the summary plus the top four, how
-// many there were before the cut, and whether the stack should show
-// (anything at series weight or above, or a rank move).
+// Returns { cards, total }: the summary plus the top three (none at all
+// when nothing happened), and how many there were before the cut.
 export function buildCards({ games = [], locks = [], clinches = [], summary, drafterName = id => id }){
   const cards = [];
   locks.forEach(l => cards.push(lockCard(l)));
@@ -249,7 +243,6 @@ export function buildCards({ games = [], locks = [], clinches = [], summary, dra
   const record = { W: 0, L: 0, D: 0 };
   games.forEach(g => { record[outcome(g)]++; });
   const head = summaryCard({ ...summary, record });
-  const prompt = head.moved || cards.some(c => c.weight >= PROMPT_WEIGHT);
   const anything = cards.length > 0 || head.moved || (head.stats || []).some(s => s.value !== '0');
-  return { cards: anything ? [head].concat(cards.slice(0, MAX_CARDS - 1)) : [], total: cards.length + 1, prompt };
+  return { cards: anything ? [head].concat(cards.slice(0, MAX_CARDS - 1)) : [], total: cards.length + 1 };
 }

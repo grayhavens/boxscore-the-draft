@@ -108,7 +108,7 @@ const SECTIONS = [
 const APP_ROWS = [
   {
     id: 'home', icon: 'home', title: 'Home',
-    lead: 'Your teams, their form and next game. Tap any team for its page, and swipe in from the left edge to come back. The two most important things right now (playoffs, a major, last season still being played) sit above your teams; the rest wait under More right now.',
+    lead: 'Your teams, their form and next game. Tap any team for its page, and swipe in from the left edge to come back. The two most important things right now (playoffs, a major, last season still being played) sit above your teams; the rest wait under More right now. Back after a while, one quick catch-up shows where you stand.',
     pre: { lead: 'The draft countdown and the way in. Your teams show here after.' },
     go: ['Go to Home', "switchView('board')"]
   },
@@ -132,7 +132,7 @@ const APP_ROWS = [
   },
   {
     id: 'overall', icon: 'points', title: 'Points',
-    lead: 'The Leaderboard, Activity, the season Race, and each drafter’s breakdown.',
+    lead: 'The Leaderboard, Activity (each change that moved points: yours, then the league’s), the season Race, and each drafter’s breakdown.',
     pre: { lead: 'The leaderboard, once the draft is done.' },
     go: ['Go to Points', "switchView('overall')"]
   },

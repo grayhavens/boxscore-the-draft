@@ -76,7 +76,7 @@ test('summaryCard: a rank move with the three stats', () => {
   const c = summaryCard({ me: 'me', rows, record: rec, awayMs: 9 * 24 * H, at: NOW,
     prev: { ranks: { sam: 1, jordan: 2, priya: 3, me: 4 }, totals: { me: 30 }, lockedTotals: { me: 10 } } });
   assert.equal(c.title, 'You’re up to 2nd');
-  assert.equal(c.body, 'Away 9 days. Passed Jordan and Priya. 6 behind Sam.');
+  assert.equal(c.body, 'Passed Jordan and Priya. 6 behind Sam.');
   assert.equal(c.corner, '▲2');
   assert.deepEqual(c.stats.map(s => s.value), ['+12', '+8', '14–9']);
   assert.equal(c.moved, true);
@@ -89,10 +89,10 @@ test('summaryCard: same rank says how the gap moved', () => {
   assert.equal(c.moved, false);
   const noRows = summaryCard({ me: 'me', rows: null, record: rec, awayMs: 14 * H, at: NOW, prev: null });
   assert.equal(noRows.title, 'Your teams went 14–9');
-  assert.equal(noRows.body, 'Away 14 hours.');
+  assert.equal(noRows.body, '');
 });
 
-test('buildCards: order, series grouping, the cut, and when to prompt', () => {
+test('buildCards: order, series grouping and the cut to three highlights', () => {
   const vs = (d, o) => game({ oppDrafter: d, oppDrafterName: d, ...o });
   const games = [
     vs('drew', { own: 99 }), vs('drew', { own: 98 }), vs('drew', { own: 97 }),
@@ -103,19 +103,17 @@ test('buildCards: order, series grouping, the cut, and when to prompt', () => {
   ];
   const locks = [{ league: 'epl', leagueLabel: 'EPL', leagueName: 'EPL', pts: 8, best: null, at: NOW }];
   const summary = { me: 'me', rows, awayMs: 3 * 24 * H, at: NOW, prev: { ranks: { me: 2, sam: 1 }, totals: { me: 40 }, lockedTotals: { me: 18 } } };
-  const { cards, total, prompt } = buildCards({ games, locks, summary, drafterName: d => d });
+  const { cards, total } = buildCards({ games, locks, summary, drafterName: d => d });
   assert.equal(cards.length, MAX_CARDS);
   assert.equal(total, 7);
-  assert.deepEqual(cards.map(c => c.kind), ['summary', 'lock', 'game', 'series', 'series']);
+  assert.deepEqual(cards.map(c => c.kind), ['summary', 'lock', 'game', 'series']);
   assert.equal(cards[3].title, 'drew beat you 3–0');    // three games outranks two
-  assert.equal(cards[4].title, 'You and peter split 1–1');
-  assert.equal(prompt, true);
+  assert.equal(cards[3].league, 'nba');
 });
 
-test('buildCards stays quiet after a night of single games', () => {
+test('buildCards: a quiet night still gets its summary; nothing at all gets none', () => {
   const summary = { me: 'me', rows, awayMs: 10 * H, at: NOW, prev: { ranks: { me: 2, sam: 1 }, totals: { me: 42 }, lockedTotals: { me: 18 } } };
   const quiet = buildCards({ games: [game({ oppDrafter: 'drew', oppDrafterName: 'Drew' }), game()], summary });
-  assert.equal(quiet.prompt, false);
   assert.equal(quiet.cards.length, 3);
   const nothing = buildCards({ games: [], summary });
   assert.equal(nothing.cards.length, 0);

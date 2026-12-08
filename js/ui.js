@@ -270,11 +270,11 @@ export function pointsTableHtml({ rows, head = 'Ranked by projected', tap = 'obO
   return `<div class="ob-table"><div class="ob-table-row head"><span></span><span>${escapeHtml(head)}</span><span>Locked</span><span class="lv">Live</span><span class="pj">Proj</span></div>${body}</div>`;
 }
 
-// ActivityRow: one rule-change event. The tile, the kind tag and the right
-// column are trusted HTML the feed builds; `bodyHtml` is everything under
-// the title. A `compact` row (a drafter's recent changes) isn't a button.
-export function activityRowHtml({ tileHtml, kindHtml = '', title, bodyHtml = '', rightHtml, onclick = '', lock = false, compact = false }){
-  const inner = `${tileHtml}<span class="act-body">${kindHtml}<span class="act-title">${escapeHtml(title)}</span>${bodyHtml}</span><span class="act-right">${rightHtml}</span>`;
+// ActivityRow: one rule-change event. The tile and the right column are
+// trusted HTML the feed builds; `bodyHtml` is everything under the title.
+// A `compact` row (a drafter's recent changes) isn't a button.
+export function activityRowHtml({ tileHtml, title, bodyHtml = '', rightHtml, onclick = '', lock = false, compact = false }){
+  const inner = `${tileHtml}<span class="act-body"><span class="act-title">${escapeHtml(title)}</span>${bodyHtml}</span><span class="act-right">${rightHtml}</span>`;
   if(compact) return `<div class="act-row compact">${inner}</div>`;
   return `<button type="button" class="act-row${lock ? ' lock' : ''}" onclick="${onclick}">${inner}</button>`;
 }
@@ -557,7 +557,7 @@ export function clockMiniHtml({ label, sub = '', mine = false, live = false, onc
   return `<button type="button" class="clock-mini${mine ? ' mine' : ''}" onclick="${onclick}">${live ? '<span class="draft-live-dot" aria-hidden="true"></span>' : ''}<span class="clock-mini-label">${escapeHtml(label)}</span>${sub ? `<span class="clock-mini-sub">${escapeHtml(sub)}</span>` : ''}<b class="clock-mini-time">0:00</b></button>`;
 }
 
-// ---- Since last night (docs/delight-plan.md, Phase 4) ----
+// ---- Since last time (js/since.js) ----
 
 // RankBadge: a drafter's rank as a number in a gold square (gold: you),
 // the size of a team badge, for cards about your place in the standings.
@@ -565,33 +565,20 @@ export function rankBadgeHtml({ n }){
   return `<div class="badge rank-badge">${escapeHtml(String(n))}</div>`;
 }
 
-// UpdateCard: one thing that happened since your last visit. A soft orb
-// of the team's color top right, the badge (trusted), a title, a body line
-// and the meta row pinned to the bottom (`metaHtml` trusted: it can lead
-// with a Locked tag). `flat` is the static version for the sheet list.
-// `corner` is a short gold note top right (a rank move, "▲2"); `statsHtml`
-// (trusted, from updateStatsHtml) takes the meta row's place.
-export function updateCardHtml({ color, badgeHtml, title, body = '', metaHtml = '', corner = '', statsHtml = '', flat = false }){
+// UpdateCard: where you stand since your last visit, at the top of the
+// Since last time sheet. A soft orb of `color` top right, the badge
+// (trusted), a title, a body line, then `statsHtml` (trusted, from
+// updateStatsHtml) or the meta row (`metaHtml` trusted: it can lead with
+// a Locked tag). `corner` is a short gold note top right (a rank move, "▲2").
+export function updateCardHtml({ color, badgeHtml, title, body = '', metaHtml = '', corner = '', statsHtml = '' }){
   const foot = statsHtml || (metaHtml ? `<div class="update-card-meta">${metaHtml}</div>` : '');
-  return `<div class="update-card${flat ? ' flat' : ''}">${teamOrbHtml({ color, soft: true, cls: 'update-card-orb' })}<div class="update-card-badge">${badgeHtml}</div>${corner ? `<span class="update-card-corner">${escapeHtml(corner)}</span>` : ''}<div class="update-card-title">${escapeHtml(title)}</div>${body ? `<div class="update-card-body">${escapeHtml(body)}</div>` : ''}${foot}</div>`;
+  return `<div class="update-card">${teamOrbHtml({ color, soft: true, cls: 'update-card-orb' })}<div class="update-card-badge">${badgeHtml}</div>${corner ? `<span class="update-card-corner">${escapeHtml(corner)}</span>` : ''}<div class="update-card-title">${escapeHtml(title)}</div>${body ? `<div class="update-card-body">${escapeHtml(body)}</div>` : ''}${foot}</div>`;
 }
 
 // UpdateStats: the summary card's numbers along its bottom, each a value
 // over a label. `tone` 'live' is blue (live points), 'locked' gold.
 export function updateStatsHtml({ stats }){
   return `<div class="update-card-stats">${stats.map(s => `<div class="update-stat"><span class="update-stat-value${s.tone ? ` ${s.tone}` : ''}">${escapeHtml(s.value)}</span><span class="update-stat-label">${escapeHtml(s.label)}</span></div>`).join('')}</div>`;
-}
-
-// UpdateStack: the full-view stack of UpdateCards over Home: a blurred
-// scrim, the title with Clear all, the cards (trusted) and the count.
-// `eyebrow` is a small line over the title.
-export function updateStackHtml({ title, eyebrow = '', cardsHtml, count, onclear }){
-  return `<div class="update-stack" role="dialog" aria-modal="true" aria-label="${escapeHtml(eyebrow ? `${eyebrow} ${title}` : title)}"><div class="update-stack-scrim"></div><div class="update-stack-wrap"><div class="update-stack-head"><h2 class="update-stack-title">${eyebrow ? `<span class="update-stack-eyebrow">${escapeHtml(eyebrow)}</span>` : ''}${escapeHtml(title)}</h2><button type="button" class="update-stack-clear" onclick="${onclear}">Clear all</button></div><div class="update-stack-cards">${cardsHtml}</div><div class="update-stack-hint">Swipe to clear &middot; <b class="update-stack-count">1 of ${count}</b></div></div></div>`;
-}
-
-// UpdatesPill: "3 updates" beside a page title, reopening the stack.
-export function updatesPillHtml({ count, onclick }){
-  return `<button type="button" class="updates-pill" onclick="${onclick}">${count} update${count === 1 ? '' : 's'}</button>`;
 }
 
 // ---- Landing page (docs/delight-plan.md, Phase 5) ----
